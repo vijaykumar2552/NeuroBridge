@@ -1,0 +1,44 @@
+# Installed and generated
+node_modules/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local copies and tool leftovers
+/backup/
+/.aistudio/
+.vscode/
+.idea/
+
+# Files exported by NeuroBridge: they can hold signals or messages of a person
+recordings/
+device-recording-*
+simulated-recording-*
+neurobridge-*.json
+neurobridge-*.csv
+
+# Working records of the owner, not for publication
+/docs/FINAL_RELEASE_READINESS_REPORT.md
+/docs/FINAL_PROJECT_COMPLETION_REPORT.md
+/docs/FINAL_GITHUB_PUBLICATION_MANIFEST.md
+/docs/OPEN_SOURCE_RELEASE_AUDIT.md
+/docs/release/PUBLICATION_FILE_LIST.csv
+/docs/release/evidence/
+/docs/MASTER_TESTING/evidence/
+/docs/reliability/recording-safety-evidence/
+/docs/reliability/POST_FIX_USB_HARDWARE_VALIDATION_REPORT.md
+/docs/hardware/MANUFACTURER_ELECTRICAL_SAFETY_INQUIRY.md
+/docs/hardware/WINDOWS_USB_DETECTION_INVESTIGATION.md
+/docs/hardware/PHYSICAL_USB_*.md

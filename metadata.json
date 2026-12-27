@@ -1,0 +1,6 @@
+{
+  "name": "NeuroBridge – EOG-Based Assistive Communication System",
+  "description": "Frontend research prototype for an EOG-based assistive communication interface controlled via eye movements and intentional blinks, using clearly labeled simulated biosignals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

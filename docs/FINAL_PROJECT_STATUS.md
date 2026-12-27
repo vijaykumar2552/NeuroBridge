@@ -1,0 +1,70 @@
+# Final project status
+
+2026-12-25, hardware rows updated 2026-12-27. Start here if you take over NeuroBridge.
+
+NeuroBridge is a browser application for communicating with eye movements: reading aloud, writing, and asking for help. It is a **research prototype, not a medical device**.
+
+**In one sentence:** the software is finished and tested with generated signals; a real board has sent raw data by USB, but no real eye signal and no user has been involved yet.
+
+![Dashboard, Read, Write and Help](ui/final-overview.jpg)
+
+## Completion matrix
+
+VERIFIED means that evidence exists for everything the row names. PARTIALLY VERIFIED names what is missing.
+
+| Area | Status | Evidence, and what is missing |
+|---|---|---|
+| Application implementation | VERIFIED | Types, build, all tests; installs and starts in an empty folder |
+| READ mode | PARTIALLY VERIFIED | Browser tests by mouse and simulated eyes. Missing: a person hearing the voice |
+| WRITE mode | PARTIALLY VERIFIED | Browser tests by mouse, switch keys and simulated eyes. Missing: the same |
+| HELP mode | PARTIALLY VERIFIED | Two-step confirmation, cancel and time-out tested. Missing: the same |
+| Signal processing | PARTIALLY VERIFIED | Unit tests and a repeatable benchmark on generated signals. Missing: real signals |
+| Calibration | PARTIALLY VERIFIED | Works on the simulator and an artificial board. Missing: a real person |
+| Accessibility | PARTIALLY VERIFIED | Automatic checks and keyboard tests. Missing: real screen reader, real phones, users |
+| Automated tests | VERIFIED | 167 unit and 96 browser tests. Browser tests depend on real time, see [known issues](FINAL_KNOWN_ISSUES.md) |
+| Windows USB detection | VERIFIED | The board appeared and could be chosen |
+| Firmware identification | PARTIALLY VERIFIED | It answers `NPG-LITE-6CH`. Its version is not reported |
+| Physical USB communication | VERIFIED | 2026-12-27: six channels, 41,220 samples in 83 seconds, none lost or malformed. 2026-12-25: data for 136 seconds, after three failed attempts |
+| Raw data validation | PARTIALLY VERIFIED | The form of the data is right. Missing: a known input signal |
+| Physical Bluetooth communication | NOT TESTED | Needs other firmware |
+| Real EOG validation | BLOCKED | Electrical safety with electrodes is not confirmed |
+| Human usability validation | BLOCKED | Needs real EOG first, and informed participants |
+| Clinical validation | NOT APPLICABLE | Not claimed and not intended |
+
+## How it works
+
+```
+simulator ─┐
+recording ─┼─> check ─> filter ─> recognise ─> command gate ─> Read, Write, Help ─> speech
+NPG Lite ──┘
+```
+
+There is no server. The command gate is the last safety check: uncertain movements, poor signal, recordings, and a board without its own calibration cannot control anything. More: [architecture](40_HOUR/ARCHITECTURE.md), [developer guide](DEVELOPER_GUIDE.md).
+
+## Main features
+
+- **Read** texts aloud; **Write** with a scanning keyboard and word suggestions; **Help** with spoken requests
+- Simulator, signal monitor, processing lab, recording and replay
+- Calibration, and settings for timing, display and speech
+- NPG Lite by USB, tested with a real board without electrodes, or by Bluetooth, tested with artificial data only; with diagnostics
+
+## Ready for what?
+
+| Use | Ready? |
+|---|---|
+| Software demonstration with the simulator | **Yes** |
+| Raw data by USB, nobody connected | **Yes** |
+| Demonstration of eye control with the board | **No** |
+| Use with electrodes on a person | **No** |
+
+## Other documents
+
+[Safety and limits](FINAL_SAFETY_AND_LIMITATIONS.md) · [User guide](FINAL_USER_GUIDE.md) · [Demo guide](FINAL_DEMO_GUIDE.md) · [Known issues](FINAL_KNOWN_ISSUES.md)
+
+## Future development, in this order
+
+1. A longer USB test, with a recording and a pulled cable.
+2. Bluetooth on battery, still without a person.
+3. First supervised eye signals, only after written confirmation of electrical safety, and after the conditions in the [validation plan](hardware/NPG_LITE_PHYSICAL_VALIDATION_PLAN.md) are met. The [EOG validation plan](hardware/FINAL_REAL_EOG_VALIDATION_PLAN.md) describes the sessions.
+4. Improve recognition with that real data, above all natural blinks during drift.
+5. Screen-reader test, then a planned study with users.
