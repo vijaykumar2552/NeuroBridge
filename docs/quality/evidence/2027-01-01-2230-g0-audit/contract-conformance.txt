@@ -1,0 +1,31 @@
+ok    filter at 250 Hz, mains 50 Hz, gives the reference values
+ok    filter at 500 Hz, mains 50 Hz, gives the reference values
+ok    filter at 250 Hz, mains 60 Hz, gives the reference values
+ok    filter at 500 Hz, mains 60 Hz, gives the reference values
+ok    signal quality report
+ok    processed sample
+ok    four movements become four commands
+ok    command left
+ok    command right
+ok    command blink
+ok    command double_blink
+ok    exported recording
+ok    recording metadata
+ok    the exported samples give the same commands again
+ok    recognition event left, gate open
+ok    recognition event right, gate open
+ok    recognition event blink, gate open
+ok    recognition event double_blink, gate open
+ok    a file without a unit is opened as unknown
+ok    source of a file without a unit
+ok    routed device sample
+ok    time and direction of a device sample
+ok    calibration profile
+ok    calibration file
+ok    SourceKind has the same names as the schema
+ok    AmplitudeUnit has the same names as the schema
+ok    QualityTier has the same names as the schema
+ok    GestureCommand has the same names as the schema
+ok    RecognizedGestureKind has the same names as the schema
+
+The application keeps the contracts.

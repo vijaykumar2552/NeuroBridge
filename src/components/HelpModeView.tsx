@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Armchair, HeartHandshake, LucideIcon, Plus, Siren, Trash2, Volume2 } from 'lucide-react';
 import { useGestureCommands } from '../engine/react';
-import { useScanHistory } from '../hooks/useScanHistory';
+import { NO_CURSOR, SCAN_START, useScan } from '../hooks/useScan';
 import { SpeechController } from '../hooks/useSpeech';
 import { LogSession } from '../types';
 import { AppSettings, HelpPhrase } from '../utils/storage';
 import { useKeepInView, useScanningPage } from '../motion';
 import { GestureHints } from './EyeGlyph';
 import { SimulatePad } from './SignalBar';
+import { SpokenNotice } from './SpokenNotice';
+import { HelpSymbol, helpColumns } from './HelpSymbol';
 import { CATEGORIES, Category, HEADINGS, HelpPhraseForm } from './HelpPhraseForm';
-import { ConfirmDialog, Dialog, Notice, PageHeader, Segmented, deliberate } from './ui';
+import { Reveal } from './Motion';
+import { ConfirmDialog, Dialog, Notice, PageHeader, Segmented, Stepper, TimeRing, deliberate } from './ui';
 
 interface HelpModeViewProps {
   phrases: HelpPhrase[];
@@ -20,19 +23,12 @@ interface HelpModeViewProps {
   onLogSession: LogSession;
 }
 
+const STEPS = ['Choose', 'Confirm', 'Spoken'];
 const ICONS: Record<Category, LucideIcon> = { Urgent: Siren, Care: HeartHandshake, Comfort: Armchair };
 
-interface Cursor {
-  index: number | null;
-  moving: boolean;
-  loops: number;
-}
-const NO_CURSOR: Cursor = { index: null, moving: false, loops: 0 };
-
 export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, speech, onLogSession }: HelpModeViewProps) {
-  const { scanIntervalMs, scanRounds, helpTimeoutS, announceScan } = settings;
+  const { helpTimeoutS, announceScan } = settings;
   const [filter, setFilter] = useState<'All' | Category>('All');
-  const [cursor, setCursor] = useState<Cursor>(() => (settings.autoScan ? { index: 0, moving: true, loops: 0 } : NO_CURSOR));
   const [pending, setPending] = useState<HelpPhrase | null>(null);
   const [expired, setExpired] = useState(false);
   const [last, setLast] = useState<{ phrase: HelpPhrase; at: string; requested: boolean; finished: boolean } | null>(null);
@@ -47,23 +43,7 @@ export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, s
     [filter, phrases]
   );
   const order = useMemo(() => groups.flatMap((g) => g.items), [groups]);
-  const cursorAt = useScanHistory(cursor);
-
-  useEffect(() => {
-    if (!cursor.moving || pending || order.length === 0) return;
-    const first = cursor.index === 0;
-    const id = window.setTimeout(
-      () =>
-        setCursor((c) => {
-          if (c.index === null) return c;
-          const index = (c.index + 1) % order.length;
-          const loops = c.loops + (index === 0 ? 1 : 0);
-          return loops >= scanRounds ? NO_CURSOR : { index, moving: true, loops };
-        }),
-      scanIntervalMs * (first ? 1.5 : 1)
-    );
-    return () => window.clearTimeout(id);
-  }, [cursor, order.length, pending, scanIntervalMs, scanRounds]);
+  const { cursor, setCursor, cursorAt, step } = useScan(order.length, settings, pending !== null);
 
   // An unanswered question ends as “no”. Time alone must never speak.
   useEffect(() => {
@@ -112,20 +92,13 @@ export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, s
       if (cursor.index === null) return false;
       setCursor(NO_CURSOR);
     } else if (command === 'blink') {
-      if (cursor.index === null) setCursor({ index: 0, moving: true, loops: 0 });
+      if (cursor.index === null) setCursor(SCAN_START);
       else {
         const at = cursorAt(ageMs).index ?? cursor.index;
         setCursor({ index: at, moving: false, loops: 0 });
         setPending(order[at] ?? null);
       }
-    } else {
-      const step = command === 'right' ? 1 : -1;
-      setCursor((c) => ({
-        index: c.index === null ? (step > 0 ? 0 : order.length - 1) : (c.index + step + order.length) % order.length,
-        moving: false,
-        loops: 0,
-      }));
-    }
+    } else step(command === 'right' ? 1 : -1);
   });
 
   return (
@@ -169,34 +142,12 @@ export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, s
       )}
 
       {last && (
-        <Notice
-          tone={last.finished ? 'ok' : speech.isSpeaking ? 'info' : 'warn'}
-          live="polite"
-          action={
-            <button type="button" className="nb-btn" onClick={() => say(last.phrase)}>
-              <Volume2 className="h-4 w-4" aria-hidden="true" />
-              Say again
-            </button>
-          }
-        >
-          <p className="font-semibold">
-            {last.finished
-              ? `Spoken at ${last.at}`
-              : speech.isSpeaking
-                ? speech.hasStarted
-                  ? 'Speaking now'
-                  : 'Waiting for the voice to start'
-                : last.requested && !speech.lastError
-                  ? 'Stopped before the end'
-                  : `Not spoken at ${last.at}`}
-          </p>
-          <p className="text-xl leading-snug font-semibold">“{last.phrase.message}”</p>
-        </Notice>
+        <SpokenNotice last={{ ...last, text: last.phrase.message }} speech={speech} onAgain={() => say(last.phrase)} />
       )}
 
-      {formOpen && (
+      <Reveal id={formOpen ? 'form' : null}>
         <HelpPhraseForm onAdd={onAddPhrase} onClose={() => setFormOpen(false)} />
-      )}
+      </Reveal>
 
       <Segmented
         label="Show group"
@@ -218,11 +169,13 @@ export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, s
         const isUrgent = category === 'Urgent';
         return (
         <section key={category} aria-labelledby={`help-${category}`}>
-          <h3 id={`help-${category}`} className="mb-3 flex items-center gap-2.5 text-[0.9375rem] font-semibold" style={{ color: isUrgent ? 'var(--nb-bad)' : undefined }}>
-            <Icon className="h-[18px] w-[18px]" style={{ color: isUrgent ? 'var(--nb-bad)' : 'var(--nb-accent-ink)' }} aria-hidden="true" />
+          <h3 id={`help-${category}`} className="mb-3 flex items-center gap-3 text-base font-semibold tracking-[-0.01em]" style={{ color: isUrgent ? 'var(--nb-bad)' : undefined }}>
+            <span className={`nb-icon ${isUrgent ? 'nb-tone-bad' : ''}`}>
+              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
             {HEADINGS[category]}
           </h3>
-          <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+          <ul className={`grid gap-3 sm:grid-cols-2 sm:gap-4 ${helpColumns(items.length)}`}>
             {items.map((phrase) => (
               <li key={phrase.id} className="relative">
                 <button
@@ -230,13 +183,15 @@ export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, s
                   data-help-id={phrase.id}
                   aria-current={marked === phrase ? 'true' : undefined}
                   onClick={() => setPending(phrase)}
-                  className={`nb-card nb-card-action flex h-full w-full flex-col justify-start p-4 sm:p-5 text-left ${isUrgent ? 'min-h-32' : 'min-h-24'} ${marked === phrase ? 'nb-scan-row' : ''}`}
-                  style={isUrgent ? { borderColor: 'var(--nb-bad)', borderWidth: 2, background: marked === phrase ? undefined : 'var(--nb-bad-soft)' } : undefined}
+                  className={`nb-card nb-card-action nb-help-card ${isUrgent ? 'nb-help-urgent' : 'sm:flex-col'} ${marked === phrase ? 'nb-scan-row' : ''}`}
                 >
-                  <span className={`font-bold tracking-[-0.01em] ${isUrgent ? 'text-[1.375rem]' : 'text-lg'}`} style={isUrgent ? { color: 'var(--nb-bad)' } : undefined}>
-                    {phrase.label}
+                  <HelpSymbol id={phrase.id} />
+                  <span className="nb-help-words">
+                    <span className={`block font-bold tracking-[-0.01em] ${isUrgent ? 'text-[1.375rem]' : 'text-lg'}`} style={isUrgent ? { color: 'var(--nb-bad)' } : undefined}>
+                      {phrase.label}
+                    </span>
+                    <span className={`nb-muted mt-1 block text-sm leading-relaxed ${phrase.id.startsWith('custom-help-') ? 'pr-10' : ''}`}>{phrase.message}</span>
                   </span>
-                  <span className={`nb-muted mt-1 text-sm leading-relaxed ${phrase.id.startsWith('custom-help-') ? 'pr-10' : ''}`}>{phrase.message}</span>
                 </button>
                 {phrase.id.startsWith('custom-help-') && (
                   <button
@@ -271,12 +226,25 @@ export function HelpModeView({ phrases, settings, onAddPhrase, onDeletePhrase, s
 
       {pending && (
         <Dialog title={pending.label} onClose={() => setPending(null)}>
-          <p className="nb-muted mt-1 text-sm">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 max-sm:hidden [@media(max-height:640px)]:hidden">
+            <Stepper steps={STEPS} at={1} />
+            <span className="flex items-center gap-3">
+              <span className="nb-pill" style={{ color: 'var(--nb-warn)' }}>Not spoken yet</span>
+              {helpTimeoutS > 0 && <TimeRing ms={helpTimeoutS * 1000} className="h-8 w-8" color="var(--nb-warn)" />}
+            </span>
+          </div>
+          <p className="nb-muted mt-2 text-sm">
             This will be spoken on this computer.{helpTimeoutS > 0 && ` Without an answer, this closes after ${helpTimeoutS} seconds and nothing is spoken.`}
           </p>
-          <p className="my-5 rounded-[10px] border-l-4 p-5 text-[1.5rem] leading-snug font-semibold" style={{ background: 'var(--nb-sunken)', borderColor: pending.category === 'Urgent' ? 'var(--nb-bad)' : 'var(--nb-accent)' }}>
-            “{pending.message}”
-          </p>
+          <div className={`nb-ask mt-4 mb-5 flex items-center gap-5 rounded-2xl border p-5 ${pending.category === 'Urgent' ? 'nb-help-urgent' : ''}`} style={{ background: 'var(--nb-sunken)', borderColor: pending.category === 'Urgent' ? 'var(--nb-bad)' : 'var(--nb-control-line)' }}>
+            <HelpSymbol id={pending.id} className="max-sm:hidden" />
+            <p className="min-w-0 text-[1.5rem] leading-snug font-semibold">“{pending.message}”</p>
+          </div>
+          {helpTimeoutS > 0 && (
+            <div aria-hidden="true" className="-mt-2 mb-4 h-1 overflow-hidden rounded-full" style={{ background: 'var(--nb-control-line)' }}>
+              <div className="nb-countdown h-full" style={{ background: 'var(--nb-warn)', animationDuration: `${helpTimeoutS}s` }} />
+            </div>
+          )}
           <div className="flex flex-col-reverse gap-3 sm:flex-row">
             {/* First in the page order, so an accidental Enter cancels. */}
             <button type="button" className="nb-btn min-h-14 flex-1 text-base" onClick={() => setPending(null)}>

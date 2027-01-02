@@ -270,6 +270,24 @@ test('a data gap resets recognition instead of joining two unrelated pieces', ()
   assert.equal(p.validator.counters.gaps, 1);
 });
 
+test('a refused movement names the unit the source really has', () => {
+  const reasons = (unit: 'uV' | 'counts' | 'unknown') => {
+    const p = new SignalPipeline({ source: { ...SIMULATOR_SOURCE, unit } });
+    const found: string[] = [];
+    for (let i = 0; i < 1500; i++) {
+      // A wide movement with a strong 15 Hz tremor on it, which the filters let through.
+      const inside = i > 700 && i < 850;
+      const e = p.push({ timeMs: i * 4, h: inside ? 400 + 250 * Math.sin((2 * Math.PI * 15 * i) / 250) : 0, v: 0 });
+      if (e) found.push(e.result.reason);
+    }
+    return found.filter((r) => r.includes('high-frequency noise'));
+  };
+  const [volts, counts, unknown] = [reasons('uV'), reasons('counts'), reasons('unknown')];
+  assert.ok(volts.length > 0 && volts.every((r) => r.includes('µV')));
+  assert.ok(counts.length > 0 && counts.every((r) => r.includes('counts') && !/[µμ]V/.test(r)));
+  assert.ok(unknown.length > 0 && unknown.every((r) => r.includes('unit not known') && !/[µμ]V|counts/.test(r)));
+});
+
 test('calibration through the engine measures the signal and refuses other sources', async () => {
   const e = new EogEngine();
   const captures: Partial<Record<CalibrationStageId, CalibrationStageCapture>> = {};

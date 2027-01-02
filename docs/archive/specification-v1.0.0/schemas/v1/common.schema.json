@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/common.schema.json",
+  "title": "Shared definitions",
+  "description": "Definitions used by the other schemas. Never validate a document against this file alone.",
+  "x-owner": "Project lead",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "description": "Opaque identifier. Never contains a name or other personal data."
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "utcTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "Wall-clock time, ISO 8601, always UTC with the suffix Z."
+    },
+    "timeMs": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Signal time in milliseconds from the start of the stream or recording. Not wall-clock time."
+    },
+    "ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "participantCode": {
+      "type": "string",
+      "pattern": "^P[0-9]{3}$",
+      "description": "Pseudonym. The key that links it to a person is never stored with the project."
+    },
+    "sourceKind": {
+      "enum": [
+        "SIMULATED",
+        "RECORDED",
+        "LIVE",
+        "DISCONNECTED"
+      ]
+    },
+    "origin": {
+      "enum": [
+        "SIMULATED",
+        "LIVE",
+        "UNKNOWN"
+      ],
+      "description": "What first produced the samples."
+    },
+    "unit": {
+      "enum": [
+        "uV",
+        "counts"
+      ],
+      "description": "uV only when the amplitude scale is known. Raw converter codes are counts."
+    },
+    "storedUnit": {
+      "enum": [
+        "uV",
+        "counts",
+        "unknown"
+      ]
+    },
+    "evidenceClass": {
+      "enum": [
+        "synthetic",
+        "bench",
+        "public_dataset",
+        "human_study"
+      ],
+      "description": "synthetic: generated. bench: real board, nobody connected. public_dataset: published recordings of people. human_study: own approved recordings of people."
+    },
+    "commandLabel": {
+      "enum": [
+        "left",
+        "right",
+        "blink",
+        "double_blink"
+      ]
+    },
+    "gestureLabel": {
+      "enum": [
+        "left",
+        "right",
+        "blink",
+        "double_blink",
+        "no_event",
+        "uncertain"
+      ],
+      "description": "uncertain is a refusal, never a class a model is trained on."
+    },
+    "modelClass": {
+      "enum": [
+        "left",
+        "right",
+        "blink",
+        "double_blink",
+        "no_event"
+      ]
+    },
+    "annotationLabel": {
+      "enum": [
+        "left",
+        "right",
+        "blink",
+        "double_blink",
+        "natural_blink",
+        "look_up",
+        "look_down",
+        "fixation",
+        "artifact",
+        "other"
+      ]
+    },
+    "qualityTier": {
+      "enum": [
+        "good",
+        "fair",
+        "poor",
+        "none"
+      ]
+    },
+    "channelRouting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "horizontal",
+        "vertical",
+        "invertHorizontal",
+        "invertVertical"
+      ],
+      "properties": {
+        "horizontal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Input that carries the horizontal signal, counted from 0."
+        },
+        "vertical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Input that carries the vertical signal, counted from 0."
+        },
+        "invertHorizontal": {
+          "type": "boolean",
+          "description": "The horizontal signal was mirrored around the offset."
+        },
+        "invertVertical": {
+          "type": "boolean",
+          "description": "The vertical signal was mirrored around the offset."
+        }
+      },
+      "description": "Already applied to h, v, rawH and rawV. Never apply it again."
+    },
+    "filterSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "notchEnabled",
+        "notchHz",
+        "lowPassHz"
+      ],
+      "properties": {
+        "notchEnabled": {
+          "type": "boolean",
+          "description": "Mains notch on or off."
+        },
+        "notchHz": {
+          "enum": [
+            50,
+            60
+          ]
+        },
+        "lowPassHz": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Cutoff of the low-pass in Hz."
+        }
+      },
+      "description": "Settings of the real-time chain described in the integration standard, section 4."
+    },
+    "rails": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min",
+            "max"
+          ],
+          "properties": {
+            "min": {
+              "type": "number",
+              "description": "Lowest converter value."
+            },
+            "max": {
+              "type": "number",
+              "description": "Highest converter value."
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sourceDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label",
+        "unit",
+        "sampleRateHz",
+        "offset",
+        "rails"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/sourceKind"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Name for display."
+        },
+        "unit": {
+          "$ref": "#/$defs/unit"
+        },
+        "sampleRateHz": {
+          "type": "number",
+          "minimum": 60,
+          "maximum": 5000,
+          "description": "Nominal samples per second and channel."
+        },
+        "offset": {
+          "type": "number",
+          "description": "Constant subtracted before filtering. Raw values keep it."
+        },
+        "rails": {
+          "$ref": "#/$defs/rails"
+        },
+        "channels": {
+          "$ref": "#/$defs/channelRouting"
+        },
+        "benchOnly": {
+          "type": "boolean",
+          "description": "Connected by cable: may be watched and recorded, never calibrated or used for control."
+        },
+        "originKind": {
+          "$ref": "#/$defs/origin"
+        }
+      }
+    },
+    "marker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeMs",
+        "label"
+      ],
+      "properties": {
+        "timeMs": {
+          "$ref": "#/$defs/timeMs"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Free text."
+        }
+      }
+    },
+    "recordedFrame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeMs",
+        "rawH",
+        "rawV",
+        "h",
+        "v"
+      ],
+      "properties": {
+        "timeMs": {
+          "$ref": "#/$defs/timeMs"
+        },
+        "rawH": {
+          "type": "number",
+          "description": "Horizontal value as received, after channel routing."
+        },
+        "rawV": {
+          "type": "number",
+          "description": "Vertical value as received, after channel routing."
+        },
+        "h": {
+          "anyOf": [
+            {
+              "type": "number",
+              "description": "Horizontal value after offset removal and filtering."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Horizontal value after offset removal and filtering."
+        },
+        "v": {
+          "anyOf": [
+            {
+              "type": "number",
+              "description": "Vertical value after offset removal and filtering."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Vertical value after offset removal and filtering."
+        }
+      }
+    },
+    "problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What is wrong, in plain language."
+        },
+        "advice": {
+          "type": "string",
+          "description": "What the person can do."
+        }
+      }
+    }
+  }
+}

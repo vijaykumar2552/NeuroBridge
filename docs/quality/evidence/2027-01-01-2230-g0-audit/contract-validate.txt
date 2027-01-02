@@ -1,0 +1,72 @@
+ok    manifest: 25 shared files unchanged since contract 1.1.0
+ok    valid/api-request.calibration.json
+ok    valid/api-request.classify.json
+ok    valid/api-request.describe.json
+ok    valid/api-request.process.json
+ok    valid/api-response.calibration.json
+ok    valid/api-response.classify.json
+ok    valid/api-response.process.json
+ok    valid/calibration-file.json
+ok    valid/calibration-profile.json
+ok    valid/communication-command.json
+ok    valid/dataset-entry.json
+ok    valid/dataset-manifest.json
+ok    valid/error-response.json
+ok    valid/error-response.timeout.json
+ok    valid/gesture-annotation.json
+ok    valid/model-input.json
+ok    valid/model-manifest.json
+ok    valid/model-output.json
+ok    valid/model-output.rejected.json
+ok    valid/processed-eog-sample.json
+ok    valid/raw-eog-sample.json
+ok    valid/recognition-event.json
+ok    valid/recording-file.json
+ok    valid/recording-metadata.json
+ok    valid/sample-batch.processed.json
+ok    valid/sample-batch.raw.json
+ok    valid/sample-batch.unknown-unit.json
+ok    valid/session-info.bench.json
+ok    valid/session-info.human.json
+ok    valid/signal-quality-report.json
+ok    valid/api-response.calibration.json answers the request for calibration.validate
+ok    valid/api-response.classify.json answers the request for recognition.classify
+ok    valid/api-response.process.json answers the request for signal.process
+ok    valid/error-response.json answers the request for recognition.classify
+ok    valid/error-response.timeout.json answers the request for recognition.classify
+ok    every schema has a valid example
+ok    invalid/api-request.payload-of-another-operation.json is refused (required)
+ok    invalid/calibration-profile.device-without-channels.json is refused (required)
+ok    invalid/calibration-profile.left-is-positive.json is refused (exclusiveMaximum)
+ok    invalid/communication-command.from-recording.json is refused (enum)
+ok    invalid/communication-command.live-without-calibration.json is refused (type)
+ok    invalid/dataset-entry.cleared-without-licence.json is refused (const)
+ok    invalid/dataset-entry.vertical-first.json is refused (const)
+ok    invalid/dataset-manifest.person-in-two-splits.json is refused (split-leak)
+ok    invalid/dataset-manifest.synthetic-with-real.json is refused (evidence-mix)
+ok    invalid/error-response.retry-validation.json is refused (const)
+ok    invalid/gesture-annotation.ends-first.json is refused (interval)
+ok    invalid/model-input.old-feature-set.json is refused (const)
+ok    invalid/model-input.wrong-length.json is refused (minItems)
+ok    invalid/model-manifest.approved-without-test.json is refused (minItems)
+ok    invalid/model-manifest.default-opset.json is refused (maximum)
+ok    invalid/model-output.not-the-largest.json is refused (label)
+ok    invalid/model-output.other-class-order.json is refused (const)
+ok    invalid/model-output.percent.json is refused (maximum)
+ok    invalid/model-output.rejected-but-acts.json is refused (const)
+ok    invalid/processed-eog-sample.half-baseline.json is refused (dependentRequired)
+ok    invalid/raw-eog-sample.null-value.json is refused (type)
+ok    invalid/raw-eog-sample.wrong-field-names.json is refused (additionalProperties)
+ok    invalid/recognition-event.other-label.json is refused (enum)
+ok    invalid/recognition-event.uncertain-acts.json is refused (enum)
+ok    invalid/recording-metadata.local-time.json is refused (pattern)
+ok    invalid/sample-batch.live-unknown-unit.json is refused (enum)
+ok    invalid/sample-batch.time-goes-back.json is refused (time-order)
+ok    invalid/sample-batch.unit-spelling.json is refused (enum)
+ok    invalid/sample-batch.wrong-rate.json is refused (sample-rate)
+ok    invalid/session-info.electrodes-by-usb.json is refused (const)
+ok    invalid/session-info.name-as-code.json is refused (pattern)
+ok    invalid/session-info.person-without-approval.json is refused (type)
+ok    contracts\NEUROBRIDGE_API_CONTRACT.md: the api-response example answers the request before it
+ok    contracts\NEUROBRIDGE_API_CONTRACT.md: the error-response example answers the request before it
+ok    17 JSON examples in the documents were read

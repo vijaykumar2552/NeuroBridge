@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/raw-eog-sample.schema.json",
+  "title": "Raw EOG sample",
+  "description": "One sample of both eye signals as delivered by a source. Same shape as RawFrame in src/engine/types.ts.",
+  "x-owner": "Team A (A1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "timeMs",
+    "h",
+    "v"
+  ],
+  "properties": {
+    "timeMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "h": {
+      "type": "number",
+      "description": "Horizontal value in the unit of the source, offset included."
+    },
+    "v": {
+      "type": "number",
+      "description": "Vertical value in the unit of the source, offset included."
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 1,
+      "maxItems": 6,
+      "description": "Every input as received, before routing. Only for display and storage."
+    },
+    "afterPause": {
+      "const": true,
+      "description": "The sample came after a long pause; filters must start again."
+    },
+    "lateMs": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "How late the sample arrived, in ms. Absent when on time."
+    }
+  }
+}

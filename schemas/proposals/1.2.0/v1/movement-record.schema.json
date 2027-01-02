@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/movement-record.schema.json",
+  "title": "Movement record",
+  "description": "One movement with the decision of the command gate, used or refused, and what became of it. For measuring and for looking back. It never acts: only communication-command does.",
+  "x-owner": "Project lead (command gate)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "decidedAt",
+    "event",
+    "quality",
+    "lateMs",
+    "decision"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-movement"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "decidedAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "event": {
+      "$ref": "recognition-event.schema.json",
+      "required": [
+        "context"
+      ],
+      "description": "As it left the recogniser. Here the context is required."
+    },
+    "quality": {
+      "$ref": "signal-quality-report.schema.json",
+      "description": "The report on which the gate decided."
+    },
+    "lateMs": {
+      "type": "number",
+      "minimum": 0,
+      "description": "How much later than usual the end of the movement arrived."
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accepted"
+      ],
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        },
+        "command": {
+          "$ref": "common.schema.json#/$defs/commandLabel",
+          "description": "Only when accepted."
+        },
+        "refusal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "text"
+          ],
+          "properties": {
+            "code": {
+              "enum": [
+                "not_clear",
+                "recorded_source",
+                "disconnected",
+                "bench_only",
+                "not_armed",
+                "not_calibrated",
+                "calibration_mismatch",
+                "too_late",
+                "quality_too_low",
+                "not_certain_enough",
+                "too_soon",
+                "calibrating"
+              ],
+              "description": "not_clear: Recognition itself refused: uncertain or no event. recorded_source: Recordings never control the app. disconnected: No source. bench_only: Connected by cable. not_armed: Eye control is switched off. not_calibrated: The device has no calibration of its own. calibration_mismatch: The calibration does not fit the signal as it is now. too_late: The movement arrived later than the limit. quality_too_low: Signal quality is poor or unknown. not_certain_enough: Reduced quality asks for more certainty. too_soon: Within the pause after the last command. calibrating: A measurement for calibration was running."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400,
+              "description": "The words shown to the person."
+            }
+          },
+          "description": "Only when refused."
+        }
+      },
+      "if": {
+        "properties": {
+          "accepted": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "refusal": false
+        }
+      },
+      "else": {
+        "required": [
+          "refusal"
+        ],
+        "properties": {
+          "command": false
+        }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "screen",
+        "result"
+      ],
+      "properties": {
+        "screen": {
+          "enum": [
+            "read",
+            "write",
+            "help",
+            "other"
+          ]
+        },
+        "result": {
+          "enum": [
+            "not_used",
+            "moved",
+            "asked",
+            "confirmed",
+            "cancelled",
+            "expired",
+            "speech_started",
+            "speech_finished",
+            "speech_failed"
+          ],
+          "description": "What the screen did. speech_started and speech_finished only after the browser reported it."
+        },
+        "afterMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Time from the decision to this result."
+        }
+      },
+      "description": "Only for an accepted movement. Never contains the words of the person."
+    }
+  },
+  "if": {
+    "properties": {
+      "decision": {
+        "properties": {
+          "accepted": {
+            "const": false
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "outcome": false
+    }
+  }
+}

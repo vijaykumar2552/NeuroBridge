@@ -7,6 +7,7 @@ import { SimulationConfig } from '../../utils/eogSimulator';
 import { SETTING_CHOICES } from '../../utils/storage';
 import { EogWaveformCanvas } from '../EogWaveformCanvas';
 import { Card, MainsFilterLocked, Notice, Segmented, SourceBadge } from '../ui';
+import { unitText } from '../visualizer/canvasKit';
 import { ChoiceControl, Facts, Setting, SettingList, SettingsProps, SwitchControl, ValueText, resetOf } from './parts';
 import { AdvancedSection } from './sections';
 
@@ -68,7 +69,7 @@ export function SignalSection(
           {SOURCES.map(({ id, icon: Icon, title, text, action, run, disabled }) => {
             const active = kind === id;
             return (
-              <li key={id} className="flex flex-col gap-2 rounded-[10px] border p-4 transition-colors" style={{ borderColor: active ? 'var(--nb-accent)' : 'var(--nb-control-line)', background: active ? 'var(--nb-accent-soft)' : undefined }}>
+              <li key={id} className="flex flex-col gap-2 rounded-xl border p-4 transition-colors" style={{ borderColor: active ? 'var(--nb-accent)' : 'var(--nb-control-line)', background: active ? 'var(--nb-accent-soft)' : undefined }}>
                 <p className="flex items-center gap-2 text-sm font-semibold">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   {title}
@@ -93,7 +94,7 @@ export function SignalSection(
               ['Now', s.source.label],
               ['Sample rate', kind === 'DISCONNECTED' ? '–' : `${s.source.sampleRateHz} Hz${live ? ' nominal, not reported by the board' : ''}`],
               ...(live ? [['Measured rate', s.measuredRateHz === null ? 'measuring' : `${s.measuredRateHz.toFixed(0)} Hz`] as const] : []),
-              ['Unit', kind === 'DISCONNECTED' ? '–' : s.source.unit === 'uV' ? 'µV' : 'Converter counts. The board does not report its amplification'],
+              ['Unit', kind === 'DISCONNECTED' ? '–' : s.source.unit === 'counts' ? 'Converter counts. The board does not report its amplification' : unitText(s.source.unit)],
               ['Processing', kind === 'DISCONNECTED' ? 'No signal' : s.running ? 'Running' : 'Paused'],
             ]}
           />

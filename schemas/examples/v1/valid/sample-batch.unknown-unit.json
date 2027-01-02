@@ -1,0 +1,37 @@
+{
+  "format": "neurobridge-sample-batch",
+  "version": 1,
+  "streamId": "replay-0001",
+  "sequence": 0,
+  "stage": "processed",
+  "source": {
+    "kind": "RECORDED",
+    "label": "old-recording.csv",
+    "unit": "unknown",
+    "sampleRateHz": 500,
+    "offset": 0,
+    "rails": null,
+    "originKind": "UNKNOWN"
+  },
+  "filters": {
+    "notchEnabled": true,
+    "notchHz": 50,
+    "lowPassHz": 20
+  },
+  "samples": [
+    {
+      "timeMs": 1500,
+      "rawH": 2096,
+      "rawV": 2100,
+      "h": 47.2,
+      "v": 51.9
+    },
+    {
+      "timeMs": 1502,
+      "rawH": 2095,
+      "rawV": 2101,
+      "h": 47.1,
+      "v": 52
+    }
+  ]
+}

@@ -50,13 +50,14 @@ const BLUETOOTH_STUB = `
     const device = Object.assign(new EventTarget(), { name: 'NPG-Lite-3CH:AA:BB' });
     let timer, counter = 0, n = 0;
     window.__eye = { h: 0, v: 0 };
+    Object.defineProperty(window, '__samples', { get: () => n });
     window.__commands = [];
     control.writeValueWithResponse = async (bytes) => {
       const text = new TextDecoder().decode(bytes);
       window.__commands.push(text);
       clearInterval(timer);
       if (text !== 'START') return;
-      timer = setInterval(() => {
+      const packet = () => {
         const bytes = [];
         for (let i = 0; i < 10; i++) {
           bytes.push(counter); counter = (counter + 1) % 256; n++;
@@ -65,7 +66,11 @@ const BLUETOOTH_STUB = `
         }
         data.value = new DataView(Uint8Array.from(bytes).buffer);
         data.dispatchEvent(new Event('characteristicvaluechanged'));
-      }, 20);
+      };
+      // A board has a clock of its own: when this busy page is late, it still sends 500 samples per second.
+      const began = performance.now();
+      let sent = 0;
+      timer = setInterval(() => { for (; sent < (performance.now() - began) / 20; sent++) packet(); }, 20);
       battery.value = new DataView(Uint8Array.from([76]).buffer);
       battery.dispatchEvent(new Event('characteristicvaluechanged'));
     };
@@ -75,6 +80,37 @@ const BLUETOOTH_STUB = `
     window.__unplug = () => { clearInterval(timer); device.dispatchEvent(new Event('gattserverdisconnected')); };
     Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => device } });
   })();`;
+
+/** Chrome draws a canvas in another way once its pixels were read a few times. This keeps it to one way, so pictures can be compared. */
+const STEADY_CANVAS = `
+  (() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, options, ...more) {
+      return get.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options, ...more);
+    };
+  })();`;
+
+/** Counts what is really drawn in 3D, and can take WebGL away from the page. */
+const STAGE_WATCH = `
+  window.__drawn = 0;
+  window.__stages = [];
+  (() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+      if (kind.startsWith('webgl') && sessionStorage.getItem('no3d')) return null;
+      const c = get.call(this, kind, ...more);
+      if (c && kind === 'webgl2' && !window.__stages.includes(c)) window.__stages.push(c);
+      return c;
+    };
+    const draw = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...a) { window.__drawn++; return draw.apply(this, a); };
+  })();`;
+const settingsBefore = (settings: object) => `localStorage.getItem('neurobridge.settings.v1') ?? localStorage.setItem('neurobridge.settings.v1', '${JSON.stringify(settings)}');`;
+const drawn = async (p: Page, ms: number) => {
+  const from = await p.eval<number>('window.__drawn');
+  await sleep(ms);
+  return (await p.eval<number>('window.__drawn')) - from;
+};
 
 /** What goes wrong next: 'none' chosen, no 'adapter', or a 'fail'ing connection. */
 const BLUETOOTH_FAILS = `${BLUETOOTH_STUB}
@@ -99,29 +135,35 @@ const BLUETOOTH_FAILS = `${BLUETOOTH_STUB}
   })();`;
 /**
  * Artificial USB board. It behaves as the published USB firmware does: STOP keeps it busy, WHORU is
- * answered in text, frames follow START. `__usb` says what goes wrong.
+ * answered in text, frames follow START. `__usb` says what goes wrong, and `signal` what is added to input c.
+ * `burst`: so many bundles of ten samples more, at once. Time is counted in samples, so minutes pass in a moment.
  */
 const USB_STUB = `
-  window.__usb = { reply: 'NPG-LITE-6CH', wrong: null, commands: [], opened: 0, closed: 0, hold: false, drop: false, dropped: 0 };
+  window.__usb = { reply: 'NPG-LITE-6CH', wrong: null, commands: [], opened: 0, closed: 0, hold: false, drop: false, skip: 0, dropped: 0, burst: 0 };
   (() => {
-    let feed, timer, busy = Promise.resolve(), counter = 0;
-    /** hold: samples are made on time but reach the page late. drop: they never reach it. */
+    let feed, timer, busy = Promise.resolve(), counter = 0, made = 0;
+    Object.defineProperty(__usb, 'made', { get: () => made });
+    /** hold: samples are made on time but reach the page late. drop: they never reach it. skip: so many bundles of ten do not. */
     const held = [];
     const stream = () => new ReadableStream({ start: (c) => { feed = c; } });
     const text = (s) => feed.enqueue(new TextEncoder().encode(s));
-    const frames = () => {
+    const tenFrames = () => {
       const out = [];
       for (let i = 0; i < 10; i++) {
         counter = (counter + 1) % 256;
         out.push(0xc7, 0x7c, counter);
-        for (let c = 0; c < 6; c++) { const v = __usb.wrong === 'values' ? 0xffff : 2040 + c + Math.round(Math.random() * 8); out.push(v >> 8, v & 255); }
+        for (let c = 0; c < 6; c++) { const v = __usb.wrong === 'values' ? 0xffff : 2040 + c + Math.round(Math.random() * 8) + (__usb.signal?.(c) ?? 0), w = __usb.exact ? __usb.exact(c, made) : v; out.push(w >> 8, w & 255); }
         out.push(1);
+        made++;
       }
-      if (__usb.drop) { __usb.dropped += 10; return; }
+      if (__usb.drop || __usb.skip) { __usb.skip = Math.max(0, __usb.skip - 1); __usb.dropped += 10; return; }
       held.push(...out);
       if (__usb.hold) return;
       feed.enqueue(Uint8Array.from(held.splice(0)));
     };
+    // A board has a clock of its own: when this busy page is late, it still sends 500 samples per second.
+    let began = 0, sent = 0;
+    const frames = () => { for (; sent < (performance.now() - began) / 20; sent++) tenFrames(); for (; __usb.burst > 0; __usb.burst--) tenFrames(); };
     const port = {
       readable: null, writable: null,
       getInfo: () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 }),
@@ -138,7 +180,7 @@ const USB_STUB = `
             clearInterval(timer);
             if (command === 'STOP') await new Promise((r) => setTimeout(r, 200));
             if (command === 'WHORU' && __usb.reply) text(__usb.reply + '\\r\\n');
-            if (command === 'START' && __usb.wrong !== 'silent') timer = setInterval(frames, 20);
+            if (command === 'START' && __usb.wrong !== 'silent') { began = performance.now(); sent = 0; timer = setInterval(frames, 20); }
           }).catch(() => {});
         } });
       },
@@ -152,9 +194,45 @@ const USB_STUB = `
       return port;
     } } });
   })();`;
+/**
+ * An artificial Windows: answers the page in place of the local server, with sockets and ports as the test wants them.
+ * `plug` and `unplug` do what a real computer reports one after another.
+ */
+const WINDOWS_STUB = `{
+  const real = window.fetch.bind(window);
+  let out = null;
+  const socket = (port, code, state, usb = null) => ({ hub: 'Hub test', port, code, state, usb, revision: null, outside: true, typeC: false });
+  const text = (m) => out.enqueue(new TextEncoder().encode(JSON.stringify(m) + '\\n'));
+  const look = (sockets, ports, devices) => text({ kind: 'snapshot', at: new Date().toISOString(), windows: 'Windows test', started: new Date().toISOString(), ports, sockets, devices, history: [], power: [], installationBlocked: false });
+  const change = (sockets, ports) => text({ kind: 'change', at: new Date().toISOString(), sockets, ports });
+  const device = (name, kind, driver) => ({ id: 'USB\\\\VID_303A&PID_1001' + (kind === 'Ports' ? '&MI_00' : ''), name, class: kind, present: true, problem: 0, service: null, driver, arrived: null, removed: null });
+  const free = [socket(1, 0, 'nothing connected'), socket(2, 0, 'nothing connected')];
+  window.__windows = {
+    asked: 0,
+    empty: () => look(free, [], []),
+    naming: () => change([socket(2, 9, 'being asked')], []),
+    plug: () => { change([socket(2, 1, 'connected', '303A:1001')], ['COM7']); look([free[0], socket(2, 1, 'connected', '303A:1001')], ['COM7'], [device('USB Serial Device (COM7)', 'Ports', 'usbser.inf')]); },
+    fault: () => change([socket(2, 2, 'device failed to say what it is')], []),
+    unplug: () => { change([free[1]], []); look(free, [], []); },
+    end: () => out.close(),
+  };
+  window.fetch = async (url, o) => {
+    if (!String(url).endsWith('/__neurobridge/usb')) return real(url, o);
+    __windows.asked++;
+    const body = new ReadableStream({ start(c) { out = c; } });
+    o.signal.addEventListener('abort', () => { try { out.error(new DOMException('', 'AbortError')); } catch {} });
+    look(free, [], []);
+    return new Response(body, { headers: { 'content-type': 'application/x-ndjson' } });
+  };
+}`;
 const NO_DEVICE_APIS = `delete Navigator.prototype.bluetooth; delete Navigator.prototype.serial;`;
 /** Keeps what the app offers for download, as text. */
 const DOWNLOADS = `window.__files = []; { const make = URL.createObjectURL; URL.createObjectURL = (b) => { b.text().then((t) => __files.push(t)); return make.call(URL, b); }; HTMLAnchorElement.prototype.click = function () {}; }`;
+
+/** The words written into a canvas during the last second. */
+const CANVAS_WORDS = `{ const write = CanvasRenderingContext2D.prototype.fillText, last = [];
+  CanvasRenderingContext2D.prototype.fillText = function (t, ...at) { last.push([performance.now(), this.canvas.dataset.testid, t]); if (last.length > 4000) last.splice(0, 2000); return write.call(this, t, ...at); };
+  window.__said = (id, words) => last.some(([at, canvas, t]) => canvas === id && performance.now() - at < 1000 && t.includes(words)); }`;
 
 let base = '';
 let browser: Browser;
@@ -196,6 +274,23 @@ const during = async (p: Page, step: string, h: number, v: number, times = 1) =>
   })()`);
   assert.ok(seen, `the step “${step}” was not measured in time`);
 };
+/**
+ * Half a second of movement by the clock of the artificial board, 500 samples a second. By the clock of a busy page the
+ * same movement would reach the app in another shape each time, and sometimes too flat to be one.
+ */
+const boardMove = (p: Page, h: number, v: number) =>
+  p.eval(`(async () => {
+    const from = __samples;
+    const at = (peak) => Math.round(peak * Math.sin(Math.min(1, (__samples - from) / 240) * Math.PI));
+    window.__eye = { get h() { return at(${h}); }, get v() { return at(${v}); } };
+    while (__samples - from < 240) await new Promise((r) => setTimeout(r, 10));
+    window.__eye = { h: 0, v: 0 };
+  })()`);
+/**
+ * The app first needs a resting level, measured in samples. On a busy computer the artificial board sends fewer of them
+ * in a second than a real one, so the pause before a movement is counted in samples too.
+ */
+const boardRest = (p: Page) => p.eval(`(async () => { for (const from = __samples; __samples - from < 1000; ) await new Promise((r) => setTimeout(r, 10)); })()`);
 const title = (p: Page) => p.eval<string>(`document.querySelector('h1').innerText`);
 const message = (p: Page) => p.eval<string>(`document.querySelector('#message').value`);
 const spoken = (p: Page) => p.eval<string[]>('window.__spoken');
@@ -234,8 +329,49 @@ const still = (p: Page) =>
   })()`);
 const says = (p: Page, text: string) => p.until(`document.querySelector('main').innerText.includes(${JSON.stringify(text)})`);
 
-const VIEWS = ['Dashboard', 'Read', 'Write', 'Help', 'Device', 'Calibration', 'Signal Monitor', 'Processing Lab', 'Session History', 'Settings', 'Advanced Settings'];
+/** Another choice in the list with this label. */
+const choose = async (p: Page, label: string, value: string) => {
+  const find = `[...document.querySelectorAll('main label')].find((l) => l.innerText.startsWith(${JSON.stringify(label)}))?.querySelector('select')`;
+  await p.until(find);
+  await p.eval(`(() => {
+    const e = ${find};
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, ${JSON.stringify(value)});
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+};
+const usbLive = async (p: Page) => {
+  await advanced(p, 'Device Connection');
+  await usbSafe(p);
+  await p.click('Connect by USB', 'main');
+  await sourceIs(p, 'LIVE');
+};
+const bluetoothLive = async (p: Page) => {
+  await nav(p, 'Device');
+  await still(p);
+  await p.click('Connect by Bluetooth', 'main');
+  await sourceIs(p, 'LIVE');
+};
+const hwTab = async (p: Page, name: 'Overview' | 'USB diagnostics' | 'Connection check' | 'Signal quality') => {
+  await p.click(name, '[aria-label="Area of the Hardware Centre"]');
+  await p.until(`[...document.querySelectorAll('[aria-label="Area of the Hardware Centre"] button')].find((b) => b.innerText === ${JSON.stringify(name)}).getAttribute('aria-pressed') === 'true'`);
+};
+const hwState = (p: Page, state: string, ms = 8000) => p.until(`document.querySelector('[data-testid=hw-state]')?.dataset.state === ${JSON.stringify(state)}`, ms);
+/** States of the eight steps, in their order. */
+const hwSteps = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll('.nb-way > [data-step]')].map((e) => e.dataset.state)`);
+const hwStep = (p: Page, step: string, state: string, ms = 8000) => p.until(`document.querySelector('.nb-way > [data-step=${step}]')?.dataset.state === '${state}'`, ms);
+/** Connects on the page of the connection check itself. */
+const hwConnect = async (p: Page) => {
+  await still(p);
+  if (!(await p.eval(`document.querySelector('main .nb-check input').checked`))) await usbSafe(p);
+  await p.click('Choose port and connect', 'main');
+};
+/** A pure tone on the horizontal input of the artificial board, by the count of its own samples. */
+const toneOnEyes = (hz: number, peak: number) => `window.__eye = { get h() { return Math.round(${peak} * Math.sin((2 * Math.PI * ${hz} * __samples) / 500)); }, v: 0 }`;
+
+const VIEWS = ['Dashboard', 'Read', 'Write', 'Help', 'Phrase Library', 'EOG Control Centre', 'Recordings', 'Session Analytics', 'Recognition', 'Device', 'Hardware Centre', 'Calibration', 'Signal Monitor', 'Signal Visualizer', 'FFT Visualizer', 'Processing Lab', 'Session History', 'Settings', 'Advanced Settings'];
 const SECTIONS = ['Device Connection', 'Connection Diagnostics', 'Timing & Scanning', 'Signal Configuration', 'Gesture Configuration', 'Calibration Management', 'Communication Settings', 'Accessibility & Display', 'Recording & Data', 'System Information'];
+/** Every page of the advanced settings: the overview, then the sections. */
+const PAGES = ['Overview', ...SECTIONS];
 
 const tests: Test[] = [
   ['dashboard and read by eye only', async (p) => {
@@ -259,17 +395,270 @@ const tests: Test[] = [
 
   ['read aloud continues by itself and stops when speech fails', async (p) => {
     await nav(p, 'Read');
+    // Five sentences. Shorter ones would all be over before "Stop" is pressed on a busy computer.
+    await p.eval('window.__speechMs = 1500');
     await p.click('Read aloud', 'main');
     await p.until('window.__spoken.length >= 3');
     await p.click('Stop', 'main');
     const n = (await spoken(p)).length;
-    await sleep(600);
+    assert.ok(n < 5, 'stopped before the end');
+    await sleep(2000); // longer than one sentence
     assert.equal((await spoken(p)).length, n, 'nothing may be spoken after Stop');
-    await p.eval('window.__speechFails = true');
+    await p.eval('window.__speechMs = 250; window.__speechFails = true');
     await p.click('Read aloud', 'main');
     await p.until(`document.querySelector('[role=alert]')`);
     await sleep(500);
     assert.equal((await spoken(p)).length, n + 1, 'a failure must not run through the text');
+  }],
+
+  ['read aloud: after Stop, late reports of the voice change nothing', async (p) => {
+    await nav(p, 'Read');
+    // A voice that the test moves by hand, so that the speed of the computer has no part in it. It reports everything, also about texts that were given up.
+    await p.eval(`(() => { window.__all = []; window.__cancelled = 0; speechSynthesis.speak = (u) => { __spoken.push(u.text); __all.push(u); }; speechSynthesis.cancel = () => { __cancelled++; }; })()`);
+    const button = (name: string) => p.until(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === '${name}')`);
+    const idle = async (n: number, when: string) => {
+      await sleep(250);
+      assert.equal((await spoken(p)).length, n, `spoken again ${when}`);
+      assert.deepEqual(await p.eval(`[[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Stop'), !!document.querySelector('.nb-voice'), document.querySelector('main').innerText.includes('Reading aloud.')]`), [false, false, false], `shown as speaking ${when}`);
+    };
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 1');
+    await p.eval('__all[0].onstart(); __all[0].onend()');
+    await p.until('__all.length === 2');
+    await p.eval('__all[1].onstart()');
+    await p.until(`document.querySelector('main').innerText.includes('Reading aloud.')`);
+    const before = await p.eval<number>('__cancelled');
+    await p.click('Stop', 'main');
+    await button('Read aloud');
+    assert.ok((await p.eval<number>('__cancelled')) > before, 'the voice itself is told to be silent');
+    for (const late of ['onstart()', 'onend()', `onerror({ error: 'interrupted' })`, `onerror({ error: 'synthesis-failed' })`]) {
+      await p.eval(`__all[1].${late}; __all[0].onend()`);
+      await idle(2, `after a late ${late}`);
+    }
+    assert.equal(await p.eval(`!!document.querySelector('[role=alert]')`), false, 'the failure of a text that was given up is no failure');
+    // Late reports also must not end or continue the next reading.
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 3');
+    await p.eval(`__all[2].onstart(); __all[1].onend(); __all[1].onerror({ error: 'synthesis-failed' })`);
+    await sleep(250);
+    assert.equal((await spoken(p)).length, 3);
+    await p.until(`document.querySelector('main').innerText.includes('Reading aloud.')`);
+    // A voice that fails while it speaks: an error in words, nothing shown as running, nothing read on.
+    await p.eval(`__all[2].onerror({ error: 'synthesis-failed' })`);
+    await p.until(`document.querySelector('[role=alert]')?.innerText.includes('could not be spoken')`);
+    await idle(3, 'after a failure');
+  }],
+
+  ['read aloud: a press or blink meant for Stop does not start the last sentence again', async (p) => {
+    await nav(p, 'Read');
+    await p.eval(`(() => { window.__all = []; speechSynthesis.speak = (u) => { __spoken.push(u.text); __all.push(u); }; })()`);
+    const last = `document.querySelectorAll('article .nb-sentence')[document.querySelectorAll('article .nb-sentence').length - 1]`;
+    const press = `[...document.querySelectorAll('main button')].find((b) => ['Stop', 'Read aloud'].includes(b.innerText.trim())).click()`;
+    const finished = `document.querySelector('main').innerText.includes('Finished reading.')`;
+    await p.eval(`${last}.click()`);
+    await sleep(600);
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 1');
+    await p.eval('__all[0].onstart()');
+    // The text ends, and the press that was meant for “Stop” comes as soon as the button has changed.
+    const late = await p.eval<number>(`new Promise((done) => { __all[0].onend(); const end = performance.now(); const look = () => { if (!${finished}) return setTimeout(look); const after = performance.now() - end; ${press}; done(after); }; look(); })`);
+    await sleep(300);
+    assert.equal(await p.eval('__all.length'), 1, `a press ${Math.round(late)} ms after the end started the sentence again`);
+    assert.ok(await p.eval(finished));
+    // Once the end could be seen, the same button reads again, as always.
+    await sleep(600);
+    await p.eval(press);
+    await p.until('__all.length === 2');
+    // The same with the eyes: the blink began while the voice was speaking, and the text ended before it was recognised.
+    await p.eval(`__all[1].onstart(); undefined`);
+    await p.until(`document.querySelector('main').innerText.includes('Reading aloud.')`);
+    await eyes(p, 'Blink');
+    await p.eval('__all[1].onend()');
+    await sleep(1500);
+    assert.equal(await p.eval('__all.length'), 2, 'the blink started the sentence again');
+  }],
+
+  ['read aloud: Stop before the voice has begun, between two sentences, and pressed several times', async (p) => {
+    await nav(p, 'Read');
+    await p.eval(`(() => { window.__all = []; speechSynthesis.speak = (u) => { __spoken.push(u.text); __all.push(u); }; window.__press = (name) => { const b = [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === name); b?.click(); return !!b; }; })()`);
+    const quiet = async (n: number, when: string) => {
+      await sleep(400);
+      assert.equal(await p.eval('__all.length'), n, `spoken again ${when}`);
+      assert.equal(await p.eval(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Stop') || document.querySelector('main').innerText.includes('Reading aloud.')`), false, `shown as speaking ${when}`);
+    };
+    // Asked for, but the voice has not begun.
+    await p.click('Read aloud', 'main');
+    await p.until(`document.querySelector('main').innerText.includes('Waiting for the voice to start.')`);
+    await p.click('Stop', 'main');
+    await p.eval('__all[0].onstart(); __all[0].onend()');
+    await quiet(1, 'after Stop before the voice had begun');
+    // A sentence has ended, the next one is asked for and has not begun.
+    await sleep(600);
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 2');
+    await p.eval('__all[1].onstart(); __all[1].onend()');
+    await p.until('__all.length === 3');
+    await p.click('Stop', 'main');
+    await p.eval('__all[2].onstart(); __all[2].onend()');
+    await quiet(3, 'after Stop between two sentences');
+    // In the very same moment: just before the end of a sentence, and just after it, before the page has changed.
+    await sleep(600);
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 4');
+    await p.eval('__all[3].onstart()');
+    await p.until(`document.querySelector('main').innerText.includes('Reading aloud.')`);
+    assert.ok(await p.eval(`(() => { const hit = __press('Stop'); __all[3].onend(); return hit; })()`));
+    await quiet(4, 'after Stop just before the end of a sentence');
+    await sleep(600);
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 5');
+    await p.eval('__all[4].onstart()');
+    await p.until(`document.querySelector('main').innerText.includes('Reading aloud.')`);
+    assert.ok(await p.eval(`(() => { __all[4].onend(); return __press('Stop'); })()`));
+    const n = await p.eval<number>('__all.length');
+    await p.eval('__all.at(-1).onstart(); __all.at(-1).onend()');
+    await quiet(n, 'after Stop just after the end of a sentence');
+    // A trembling hand presses more than once. The button then already says “Read aloud”.
+    await sleep(600);
+    await p.click('Read aloud', 'main');
+    await p.until(`__all.length === ${n + 1}`);
+    await p.eval('__all.at(-1).onstart()');
+    await p.until(`document.querySelector('main').innerText.includes('Reading aloud.')`);
+    await p.eval(`new Promise((done) => { __press('Stop'); const again = () => (__press('Read aloud') ? (__press('Read aloud'), done()) : setTimeout(again)); again(); })`);
+    await quiet(n + 1, 'by pressing Stop several times');
+    await sleep(600);
+    await p.click('Read aloud', 'main');
+    await p.until(`__all.length === ${n + 2}`);
+  }],
+
+  ['a voice that falls silent without a report ends in an error, and one that speaks for long does not', async (p) => {
+    await nav(p, 'Read');
+    await p.eval(`(() => { window.__all = []; speechSynthesis.speaking = true; speechSynthesis.pending = false; speechSynthesis.speak = (u) => { __spoken.push(u.text); __all.push(u); }; })()`);
+    await p.click('Read aloud', 'main');
+    await p.until('__all.length === 1');
+    await p.eval('__all[0].onstart()');
+    await sleep(6000);
+    assert.ok(await p.eval(`document.querySelector('main').innerText.includes('Reading aloud.') && !document.querySelector('[role=alert]')`), 'a long sentence is not cut off');
+    await p.eval('speechSynthesis.speaking = false');
+    await p.until(`document.querySelector('[role=alert]')?.innerText.includes('The voice stopped before the end')`, 15000);
+    assert.equal(await p.eval(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Stop') || document.querySelector('main').innerText.includes('Reading aloud.')`), false);
+    await p.eval('__all[0].onend()');
+    await sleep(300);
+    assert.equal((await spoken(p)).length, 1, 'the text must not go on by itself after the error');
+  }],
+
+  ['write: pressing “Stop speaking” twice does not speak the message again', async (p) => {
+    await nav(p, 'Write');
+    await p.eval(`(() => { window.__all = []; speechSynthesis.speak = (u) => { __spoken.push(u.text); __all.push(u); }; window.__press = (name) => { const b = [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === name); b?.click(); return !!b; }; })()`);
+    await p.click('A', '[data-testid=keyboard]');
+    const ask = async () => {
+      await p.click('Speak message', 'main');
+      await p.until(`window.__asked = [...document.querySelectorAll('main button')].some((b) => ['Confirm', 'Stop speaking'].includes(b.innerText.trim()))`);
+      await p.eval(`__press('Confirm')`);
+    };
+    await ask();
+    await p.until('__all.length === 1');
+    await p.eval('__all[0].onstart()');
+    await p.until(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Stop speaking')`);
+    await p.eval(`new Promise((done) => { __press('Stop speaking'); const again = () => (__press('Speak message') ? done() : setTimeout(again)); again(); })`);
+    await sleep(400);
+    assert.equal(await p.eval(`__all.length + [...document.querySelectorAll('main button')].filter((b) => b.innerText.trim() === 'Confirm').length`), 1, 'the second press asked for the message again');
+    await sleep(600);
+    await ask();
+    await p.until('__all.length === 2');
+  }],
+
+  ['a voice that never starts ends in an error, and nothing is shown as speaking', async (p) => {
+    await nav(p, 'Read');
+    await p.eval(`(() => { window.__all = []; speechSynthesis.speak = (u) => { __spoken.push(u.text); __all.push(u); }; })()`);
+    await p.click('Read aloud', 'main');
+    await p.until(`document.querySelector('main').innerText.includes('Waiting for the voice to start.')`);
+    await sleep(3000);
+    assert.equal(await p.eval(`!!document.querySelector('[role=alert]')`), false, 'a slow voice gets its time');
+    await p.until(`document.querySelector('[role=alert]')?.innerText.includes('The voice did not start')`, 15000);
+    assert.equal(await p.eval(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Stop') || document.querySelector('main').innerText.includes('Waiting for the voice')`), false);
+    await p.eval('__all[0].onstart(); __all[0].onend()');
+    await sleep(300);
+    assert.equal((await spoken(p)).length, 1, 'the text must not go on by itself after the error');
+  }],
+
+  ['read aloud: a slow press on Stop counts, although the next sentence begins and moves the page', async (p) => {
+    await p.size(1440, 760);
+    await nav(p, 'Read');
+    await p.eval('window.__speechMs = 1500');
+    await p.click('Read aloud', 'main');
+    const stop = `[...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Stop')`;
+    await p.until(`window.__spoken.length >= 3 && ${stop}`);
+    const at = await p.eval<{ x: number; y: number; n: number; scroll: number }>(`(() => { ${stop}.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = ${stop}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, n: __spoken.length, scroll: Math.round(scrollY) }; })()`);
+    const mouse = (type: string) => p.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    await mouse('mousePressed');
+    await p.until(`window.__spoken.length > ${at.n}`);
+    await sleep(400);
+    assert.equal(await p.eval('Math.round(scrollY)'), at.scroll, 'the page waits while something is pressed');
+    await mouse('mouseReleased');
+    await p.until(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Read aloud')`);
+    const n = (await spoken(p)).length;
+    assert.ok(n < 5, 'stopped before the end');
+    await p.until(`Math.round(scrollY) !== ${at.scroll}`); // afterwards it follows the text
+    await sleep(2000);
+    assert.equal((await spoken(p)).length, n, 'nothing may be spoken after Stop');
+  }],
+
+  ...([[[1440, 1000, 'standard', 32], [1366, 768, 'xlarge', 44], [768, 700, 'standard', 32]], [[390, 844, 'standard', 24], [360, 640, 'xlarge', 32], [844, 390, 'standard', 24]]] as const).map((sizes): Test => [`read aloud: Stop stays on the screen at every sentence, ${sizes[0][0] > 1000 ? 'large' : 'small'} windows`, async (p) => {
+    const looks = (from: number) => p.eval<string[]>(`(async () => {
+      const wait = (t) => new Promise((r) => setTimeout(r, t));
+      const button = (t) => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === t);
+      const place = () => document.querySelector('[data-testid=read-position]').innerText;
+      const hit = (e, x, y) => { const t = document.elementFromPoint(x, y); return !!t && e.contains(t); };
+      const found = [], seen = new Set();
+      for (const end = performance.now() + 9000; seen.size < 5 - ${from}; await wait(10)) {
+        if (performance.now() > end) { found.push('only ' + [...seen]); break; }
+        const now = place(), stop = button('Stop');
+        if (!stop || seen.has(now)) continue;
+        await wait(80); // the page follows the text at once
+        if (place() !== now || !button('Stop')) continue;
+        seen.add(now);
+        const s = button('Stop').getBoundingClientRect();
+        for (const y of [s.top + 3, s.top + s.height / 2, s.bottom - 3]) if (!hit(button('Stop'), s.left + s.width / 2, y)) { found.push(now + ': Stop is out of reach'); break; }
+        const line = document.querySelector('article [aria-current=true]'), l = line.getBoundingClientRect();
+        if (!hit(line, l.left + 30, l.top + 6)) found.push(now + ': the beginning of the sentence is covered');
+      }
+      return found;
+    })()`);
+    for (const [w, h, textScale, readFontSize] of sizes) {
+      await p.size(w, h);
+      await p.eval(`localStorage.setItem('neurobridge.settings.v1', JSON.stringify(${JSON.stringify({ textScale, readFontSize })}))`);
+      await p.reload();
+      // The number key works at every size; the navigation is behind a menu on small ones.
+      await p.press('1');
+      await titleIs(p, 'Read');
+      await still(p); // nobody presses within the first milliseconds of a page
+      await p.eval('window.__speechMs = 700'); // with less, a busy computer misses a sentence
+      // Watching begins before the press. Asked for afterwards, it comes too late for the first sentences on a busy computer.
+      const watching = looks(0);
+      await p.click('Read aloud', 'main');
+      assert.deepEqual(await watching, [], `${w}×${h}, ${textScale} text`);
+      await p.until(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Read aloud')`);
+      // Back to the beginning: now the page moves up, and the text must stop below the bar.
+      await p.eval(`[...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Start again').click()`);
+      await p.until(`document.querySelector('[data-testid=read-position]').innerText.startsWith('Sentence 1')`);
+      await sleep(150);
+      assert.ok(await p.eval(`(() => { const l = document.querySelector('article [aria-current=true]').getBoundingClientRect(); return document.querySelector('article [aria-current=true]').contains(document.elementFromPoint(l.left + 30, l.top + 6)); })()`), `${w}×${h}: the first sentence is covered`);
+    }
+  }]),
+
+  ['read aloud: a blink stops in the middle of the text, with the page moved down', async (p) => {
+    await p.size(1440, 760);
+    await nav(p, 'Read');
+    await p.eval('window.__speechMs = 60000');
+    await p.eval(`document.querySelectorAll('article .nb-sentence')[3].click()`);
+    await p.eval(`[...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Read aloud').click()`);
+    await says(p, 'Reading aloud.');
+    const n = (await spoken(p)).length;
+    await eyes(p, 'Blink');
+    await says(p, 'Stopped at sentence 4.');
+    await sleep(600);
+    assert.equal((await spoken(p)).length, n, 'nothing may be spoken after a blink');
   }],
 
   ['reading aloud enters the history only when speech was possible', async (p) => {
@@ -355,6 +744,9 @@ const tests: Test[] = [
   }],
 
   ['write by keyboard switch: space selects, arrows move, escape stops', async (p) => {
+    // Slow steps: this test is about the keys. On a busy computer the highlight would move on before the next key arrives.
+    await p.eval(`localStorage.setItem('neurobridge.settings.v1', JSON.stringify({ scanIntervalMs: 3500 }))`);
+    await p.reload();
     await p.press('2');
     await titleIs(p, 'Write');
     await p.click('Start scanning', 'main');
@@ -472,7 +864,7 @@ const tests: Test[] = [
     await eyes(p, 'Look right');
     await sleep(2500);
     await p.click('Stop', 'header');
-    await titleIs(p, 'Device');
+    await titleIs(p, 'Recordings');
     await p.click('Replay', 'main');
     await p.until(`document.querySelector('[data-testid=source-badge]').dataset.source === 'RECORDED'`);
     await nav(p, 'Dashboard');
@@ -500,7 +892,8 @@ const tests: Test[] = [
     assert.equal(await p.eval(`!!document.querySelector('[aria-label="Simulate an eye movement"]')`), false);
     await p.click('Eye control', 'section[aria-label="Eye control"]');
     await nav(p, 'Dashboard');
-    await p.eval(`(async () => { for (let i = 0; i <= 30; i++) { __eye.h = Math.round(400 * Math.sin(i / 30 * Math.PI)); await new Promise((r) => setTimeout(r, 20)); } })()`);
+    await boardRest(p);
+    await boardMove(p, 400, 0);
     await p.until(`/Calibrate with the connected device|noise|certain|quality/i.test(document.querySelector('[data-testid=last-gesture]').innerText)`);
     assert.equal(await p.eval(`document.querySelector('main [aria-current]')`), null);
     await p.eval('__unplug()');
@@ -541,13 +934,15 @@ const tests: Test[] = [
 
   ['calibration: a changed direction blocks the device until it is calibrated again (artificial device)', async (p) => {
     // An artificial person whose electrodes sit the wrong way round: looking right gives a falling signal.
-    const move = (h: number, v: number) =>
-      p.eval(`(async () => { for (let i = 0; i <= 30; i++) { const s = Math.sin(i / 30 * Math.PI); __eye.h = Math.round(${h} * s); __eye.v = Math.round(${v} * s); await new Promise((r) => setTimeout(r, 15)); } })()`);
+    const move = (h: number, v: number) => boardMove(p, h, v);
     const right = () => move(-400, 0);
+    const rest = () => boardRest(p);
     const reverse = async () => {
       await says(p, 'Reverse direction');
       await still(p);
       await p.eval(`[...document.querySelectorAll('main label')].find((l) => l.innerText.includes('Reverse direction')).click()`);
+      // As in usbSafe: the page scrolls smoothly to the box that got the focus.
+      await still(p);
     };
     const gesture = () => p.eval<string>(`document.querySelector('[data-testid=last-gesture]').innerText`);
     const marked = `document.querySelector('main [aria-current]')`;
@@ -573,7 +968,7 @@ const tests: Test[] = [
     // Calibrated with the reversed direction: looking right is “right”.
     await p.click('Eye control', 'section[aria-label="Eye control"]');
     await nav(p, 'Dashboard');
-    await sleep(800);
+    await rest();
     await right();
     await p.until(marked);
     assert.match(await gesture(), /Look right · used/);
@@ -585,7 +980,7 @@ const tests: Test[] = [
     await says(p, 'Eye movements do not control the app now.');
     await says(p, 'The channels or their direction have changed since calibration. Please calibrate again.');
     await nav(p, 'Dashboard');
-    await sleep(1000);
+    await rest();
     await right();
     await p.until(`/changed since calibration/.test(document.querySelector('[data-testid=last-gesture]').innerText)`);
     assert.match(await gesture(), /Look left/, 'it is seen the wrong way round, which is why it must not act');
@@ -719,6 +1114,28 @@ const tests: Test[] = [
     assert.ok(heap < 5, `heap grew by ${heap} MB`);
   }],
 
+  ['the chart draws new samples only, and nothing at all when nothing changes', async (p) => {
+    await nav(p, 'Signal Monitor');
+    await p.until(`[...document.querySelectorAll('main label')].some((l) => l.textContent.includes('Unfiltered input'))`);
+    await p.eval(`[...document.querySelectorAll('main label')].find((l) => l.textContent.includes('Unfiltered input')).click()`);
+    await p.eval(`(() => {
+      const count = (window.__count = { lineTo: 0, setTransform: 0 });
+      const own = (c) => c.canvas.dataset?.testid === 'monitor-waveform';
+      for (const f of ['lineTo', 'setTransform']) { const real = CanvasRenderingContext2D.prototype[f]; CanvasRenderingContext2D.prototype[f] = function (...a) { if (own(this)) count[f]++; return real.apply(this, a); }; }
+      const path = Path2D.prototype.lineTo; Path2D.prototype.lineTo = function (...a) { count.lineTo++; return path.apply(this, a); };
+    })()`);
+    const during = (ms: number) => p.eval<{ pictures: number; corners: number; seconds: number }>(`new Promise((done) => { const from = { ...__count }, t = performance.now(); setTimeout(() => done({ pictures: __count.setTransform - from.setTransform, corners: __count.lineTo - from.lineTo, seconds: (performance.now() - t) / 1000 }), ${ms}); })`);
+    await sleep(1200);
+    const live = await during(3000);
+    assert.ok(live.pictures >= 5, `the chart moves (${live.pictures} pictures)`);
+    // Four lines with 1,250 samples each: drawn anew every time, a picture would have 5,000 corners.
+    assert.ok(live.corners / live.pictures < 1000, `${Math.round(live.corners / live.pictures)} corners in each of ${live.pictures} pictures`);
+    await p.click('Freeze picture', 'main');
+    await sleep(500);
+    const still = await during(2000);
+    assert.ok(still.pictures <= 2 * still.seconds + 2, `${still.pictures} pictures of a signal that stands still`);
+  }],
+
   ['reduced motion slows the chart and stops animations', async (p) => {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await p.reload();
@@ -785,7 +1202,7 @@ const tests: Test[] = [
     await p.eval(`(() => {
       window.__closed = 0;
       document.querySelector('[role=dialog]').addEventListener('close', () => window.__closed++);
-      [...document.querySelectorAll('[role=dialog] button')].find((b) => b.innerText.includes('Settings')).focus();
+      [...document.querySelectorAll('[role=dialog] button')].find((b) => b.innerText.trim() === 'Settings').focus();
     })()`);
     await sleep(1500);
     assert.deepEqual(await p.eval(`({ closed: window.__closed, focus: document.activeElement.innerText.trim() })`), { closed: 0, focus: 'Settings' });
@@ -806,10 +1223,15 @@ const tests: Test[] = [
     await says(p, 'adapter not available');
     await connectionIs(p, 'Connection failed');
     await p.eval(`__wrong = 'fail'`);
+    // "Device found, connecting" lasts 0.3 s here. On a busy computer a look from outside can miss it, so the page itself
+    // notes every state, together with the source that is shown with it.
+    await p.eval(`(() => { window.__states = []; const e = document.querySelector('[data-testid=connection-overview]'); new MutationObserver(() => __states.push([e.dataset.state, document.querySelector('[data-testid=source-badge]').dataset.source])).observe(e, { attributes: true, attributeFilter: ['data-state'] }); })()`);
     await p.click('Connect by Bluetooth', 'main');
-    await connectionIs(p, 'Device found, connecting');
-    await sourceIs(p, 'SIMULATED'); // not “live” before there is a connection
     await connectionIs(p, 'Connection failed');
+    const states = await p.eval<[string, string][]>('__states');
+    assert.deepEqual(states.at(-2), ['Device found, connecting', 'SIMULATED']); // not “live” before there is a connection
+    assert.equal(states.at(-1)![0], 'Connection failed');
+    await sourceIs(p, 'SIMULATED');
     await says(p, 'None in this browser');
     assert.equal(await stored(p, 'lastConnection'), null);
     await p.eval('__wrong = null');
@@ -835,9 +1257,11 @@ const tests: Test[] = [
     await connectionIs(p, 'Connection interrupted');
     await sourceIs(p, 'DISCONNECTED');
     await p.eval(`__wrong = 'fail'`);
+    // "Reconnecting" lasts 0.3 s here. On a busy computer a look from outside can miss it, so the page itself notes every state.
+    await p.eval(`(() => { window.__states = []; const e = document.querySelector('[data-testid=connection-overview]'); new MutationObserver(() => __states.push(e.dataset.state)).observe(e, { attributes: true, attributeFilter: ['data-state'] }); })()`);
     await p.click('Reconnect', 'main');
-    await connectionIs(p, 'Reconnecting');
     await connectionIs(p, 'Connection failed');
+    assert.deepEqual(await p.eval('__states'), ['Reconnecting', 'Connection failed']);
     await sourceIs(p, 'DISCONNECTED'); // the simulator must not take over quietly
     await p.eval('__wrong = null');
     await p.click('Reconnect', 'main');
@@ -963,18 +1387,19 @@ const tests: Test[] = [
     await usbSafe(p);
     await p.click('Connect by USB', 'main');
     await sourceIs(p, 'LIVE');
-    await p.until(`${bar}.includes('Good signal')`);
+    await p.until(`${bar}.includes('Bench signal')`);
+    assert.doesNotMatch(await p.eval<string>(bar), /Good signal/, 'open inputs are no good signal');
     await nav(p, 'Dashboard');
     await says(p, 'is sending data.');
     await p.eval('__usb.hold = true');
     await p.until(`${bar}.includes('No data arrives from the device. Eye movements have no effect.')`);
-    assert.doesNotMatch(await p.eval<string>(bar), /Good signal/);
+    assert.doesNotMatch(await p.eval<string>(bar), /Good signal|Bench signal/);
     await says(p, 'is connected but sends nothing.');
     if (shots) await p.screenshot(path.join(shots, 'silent-board.png'));
     await nav(p, 'Signal Monitor');
     await says(p, 'No data arrives from the device.');
     await p.eval('__usb.hold = false');
-    await p.until(`${bar}.includes('Good signal')`);
+    await p.until(`${bar}.includes('Bench signal')`);
     assert.doesNotMatch(await p.eval<string>(bar), /No data/);
   }, { before: USB_STUB }],
 
@@ -998,9 +1423,8 @@ const tests: Test[] = [
     await p.eval('(() => { __usb.hold = false; for (const end = performance.now() + 1200; performance.now() < end; ); })()');
     await sleep(1200);
     assert.equal(await lost(), 0, 'a frozen page loses nothing');
-    await p.eval('__usb.drop = true');
-    await p.until('__usb.dropped >= 100');
-    await p.eval('__usb.drop = false');
+    // Ended inside the page: a command from here can come late on a busy computer.
+    await p.eval(`(async () => { __usb.drop = true; while (__usb.dropped < 100) await new Promise((r) => setTimeout(r, 5)); __usb.drop = false; })()`);
     await sleep(1200);
     const dropped = await p.eval<number>('__usb.dropped');
     assert.ok(dropped < 255, `less than one turn of the counter, got ${dropped}`);
@@ -1166,7 +1590,7 @@ const tests: Test[] = [
 
     // Stopped: free again, and the file names the direction all its samples have.
     await p.click('Stop', 'header');
-    await titleIs(p, 'Device');
+    await titleIs(p, 'Recordings');
     await locked(false);
     await still(p);
     await p.eval(`document.querySelector('main button[aria-label^="Download"][aria-label$="CSV"]').click()`);
@@ -1285,7 +1709,7 @@ const tests: Test[] = [
     await active('50 Hz');
     await sleep(500);
     await p.click('Stop', 'header');
-    await titleIs(p, 'Device');
+    await titleIs(p, 'Recordings');
     assert.match(await newest(1), /\n# mains_filter=on, 50 Hz\n# low_pass_hz=20\n/);
     await signal();
     assert.equal(await check(false, 4), true);
@@ -1366,8 +1790,17 @@ const tests: Test[] = [
     await p.reload();
     await nav(p, 'Write');
     await p.click('Start scanning', 'main');
-    await p.until(`document.querySelector('[data-testid=scan-status]').innerText.startsWith('Row 2')`);
-    await p.press(' ');
+    // The row stands for only 0.6 seconds. A look from outside can miss it on a busy computer, and the key would come late.
+    assert.equal(await p.eval(`new Promise((done) => {
+      const look = () => {
+        if (!document.querySelector('[data-testid=scan-status]').innerText.startsWith('Row 2')) return;
+        clearInterval(timer);
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+        done('pressed');
+      };
+      const timer = setInterval(look, 20);
+      setTimeout(() => done('never came to row 2'), 15000);
+    })`), 'pressed');
     await p.until(`document.querySelector('[data-testid=scan-status]').innerText.startsWith('Key 1')`);
     await sleep(1500);
     assert.match(await p.text('[data-testid=scan-status]'), /^Key 1/, 'keys use their own, slower time');
@@ -1452,14 +1885,15 @@ const tests: Test[] = [
   }, { before: DOWNLOADS }],
 
   ['advanced: display choices work and stay', async (p) => {
-    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    // The standard theme is light, whatever the computer uses. Only “System” follows it.
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await advanced(p, 'Accessibility & Display');
     const dark = () => p.eval(`document.documentElement.classList.contains('dark')`);
-    assert.equal(await dark(), true);
+    assert.equal(await dark(), false);
     await p.click('System', '[data-section] [aria-label=Theme]');
-    await p.until(`!document.documentElement.classList.contains('dark')`);
-    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await p.until(`document.documentElement.classList.contains('dark')`);
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await p.until(`!document.documentElement.classList.contains('dark')`);
     const height = () => p.eval<number>(`[...document.querySelectorAll('header button')].find((b) => b.innerText.includes('Record signal')).getBoundingClientRect().height`);
     const before = await height();
     await p.click('Large', '[data-section] [aria-label="Size of buttons"]');
@@ -1504,7 +1938,7 @@ const tests: Test[] = [
     // A sixth does not push out the first: it does not start.
     await nav(p, 'Dashboard');
     await p.click('Record signal', 'header');
-    await titleIs(p, 'Device');
+    await titleIs(p, 'Recordings');
     await p.until(`document.body.innerText.includes('5 recordings are kept already')`);
     assert.doesNotMatch(await p.text('header'), /Stop/);
     await advanced(p, 'Recording & Data');
@@ -1540,7 +1974,7 @@ const record = async (p: Page, ms = 700) => {
   await p.click('Record signal', 'header');
   await sleep(ms);
   await p.click('Stop', 'header');
-  await titleIs(p, 'Device');
+  await titleIs(p, 'Recordings');
 };
 /** What the list says about each recording. */
 const states = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll('[data-testid=recording-state]')].map((e) => e.innerText)`);
@@ -1602,7 +2036,7 @@ tests.push(
     assert.deepEqual(await tryToLeave(p), [1, 1, 1]);
     assert.match(await p.text('header'), /Stop · /, 'it is still running');
     await p.click('Stop', 'header');
-    await titleIs(p, 'Device');
+    await titleIs(p, 'Recordings');
     const times = timesOf(await exported(p, 'CSV'));
     assert.ok(times.length > 200);
     assert.ok(times.every((t, i) => i === 0 || Math.abs(t - times[i - 1] - 4) < 1e-6), 'no gap');
@@ -1636,6 +2070,73 @@ tests.push(
     await nav(p, 'Device');
     await statesAre(p, /Kept in this browser · CSV download started/);
   }, { before: DOWNLOADS }],
+
+  ['screens: Back returns to the same place at once, and nothing moves the page after a reload', async (p) => {
+    // The title of a screen can come before its content. Until then the page is too short to scroll.
+    const down = (y: number) => p.until(`(window.scrollTo({ top: ${y}, behavior: 'instant' }), Math.round(scrollY) === ${y})`);
+    /** Goes through the history and notes the place on the page in the first picture of the new screen and in the 20 after it. */
+    const go = (by: number, title: string) =>
+      p.eval<number[]>(`(async () => {
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        history.go(${by});
+        for (const end = performance.now() + 8000; document.querySelector('h1').innerText !== ${JSON.stringify(title)}; await frame()) if (performance.now() > end) return ['never came'];
+        const seen = [Math.round(scrollY)];
+        for (let i = 0; i < 20; i++) { await frame(); seen.push(Math.round(scrollY)); }
+        return [...new Set(seen)];
+      })()`);
+    await down(300);
+    await nav(p, 'Settings');
+    await titleIs(p, 'Settings');
+    assert.equal(await p.eval('scrollY'), 0, 'a new screen starts at its top');
+    await down(200);
+    assert.deepEqual(await go(-1, 'Dashboard'), [300], 'Back: where one was, without gliding there');
+    assert.deepEqual(await go(1, 'Settings'), [200], 'Forward as well');
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__moved = []; addEventListener('scroll', () => window.__moved.push(Math.round(scrollY)));` });
+    // The browser would put the old place back at a moment of its own choosing, so one reload proves little.
+    for (let i = 0; i < 6; i++) {
+      await down(250);
+      await p.reload();
+      await sleep(500);
+      assert.deepEqual(await p.eval('window.__moved'), [], 'after a reload the Dashboard is shown from its top and stays there');
+    }
+    assert.deepEqual(await go(-1, 'Dashboard'), [0], 'a step from before the reload still opens its screen');
+  }],
+
+  ['screens: “Skip to main content” stays on the screen one is on', async (p) => {
+    await nav(p, 'Settings');
+    await titleIs(p, 'Settings');
+    const steps = await p.eval('history.length');
+    await p.eval(`document.querySelector('a[href="#main-content"]').focus()`);
+    await p.press('Enter');
+    await p.until(`document.activeElement.id === 'main-content'`);
+    // A link would have changed the screen by now: the browser tells the page in its next task, before the next picture.
+    await p.eval('new Promise((r) => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(r))))');
+    assert.equal(await title(p), 'Settings');
+    assert.equal(await p.eval('history.length'), steps, 'no step in the history');
+    await p.press('Tab');
+    assert.equal(await p.eval(`!!document.activeElement.closest('main')`), true, 'Tab goes on inside the screen');
+  }],
+
+  ['screens: a question opens and closes without moving the page behind it', async (p) => {
+    const place = () => p.eval<string>(`(() => { const b = [...document.querySelectorAll('main button')].find((e) => e.innerText === 'Delete all my data'); return 'button at ' + Math.round(b.getBoundingClientRect().y) + ', page ' + document.documentElement.scrollHeight; })()`);
+    await nav(p, 'Settings');
+    await p.until(`document.querySelector('main h2')?.innerText === 'Settings'`);
+    await still(p);
+    for (let i = 0; i < 2; i++) {
+      // At the very end of the page there is no room to give way.
+      await p.eval(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })`);
+      // A card arrives with the scrolling, over 8 pixels. That is not the question's doing.
+      await still(p);
+      const before = await place();
+      await p.click('Delete all my data', 'main');
+      await p.until(`document.querySelector('dialog[open]')`);
+      assert.equal(await place(), before, 'opened');
+      await p.press('Escape');
+      await p.until(`!document.querySelector('dialog')`);
+      assert.equal(await place(), before, 'closed');
+      assert.equal(await p.eval('document.activeElement.innerText'), 'Delete all my data', 'the focus is back');
+    }
+  }],
 
   ['keep: Back on the first screen asks before it leaves NeuroBridge', async (p) => {
     await p.click('Record signal', 'header');
@@ -1837,6 +2338,62 @@ tests.push(
     assert.equal(await exported(p, 'JSON'), before, 'all of it, although the first write had failed');
   }, { before: DOWNLOADS }],
 
+  ['keep: a cancelled download of one that found no room is still noted after it was stored later', async (p) => {
+    const quota = (quotaSize?: number) => p.send('Storage.overrideQuotaForOrigin', { origin: new URL(base).origin, ...(quotaSize === undefined ? {} : { quotaSize }) });
+    // The browser cancels the download, as after Cancel in its save window. The page is not told.
+    await p.send('Page.setDownloadBehavior', { behavior: 'deny' });
+    await quota(1);
+    await record(p);
+    await statesAre(p, /Not kept: the storage of this browser is full · Not downloaded yet/);
+    await p.eval(`document.querySelector('main li button[aria-label$="as CSV"]').click()`);
+    await statesAre(p, /Not kept: .* · CSV download started/);
+    await says(p, 'Check that the file is in your downloads');
+    // Deleting another one makes room, and the first is stored now.
+    await quota();
+    await record(p, 400);
+    await statesAre(p, /Kept in this browser · Not downloaded yet/, /Not kept: .* · CSV download started/);
+    await p.eval(`document.querySelector('main li button[aria-label^="Delete"]').click()`);
+    await p.click('Delete recording', 'dialog[open]');
+    await statesAre(p, /Kept in this browser · CSV download started/);
+    await p.reload();
+    await nav(p, 'Device');
+    await statesAre(p, /Kept in this browser · CSV download started/);
+  }],
+
+  ['keep: when the note about a download cannot be stored, it says so, and the recording stays as it is', async (p) => {
+    const csv = () => p.eval(`document.querySelector('main li button[aria-label$="as CSV"]').click()`);
+    const stored = () => p.eval<string>(`(async () => {
+      const db = await new Promise((y) => { const r = indexedDB.open('neurobridge-recordings'); r.onsuccess = () => y(r.result); });
+      const all = await new Promise((y) => { const r = db.transaction('chunks').objectStore('chunks').getAll(); r.onsuccess = () => y(r.result); });
+      db.close();
+      return JSON.stringify(all.map((c) => [c.id, c.from, [...c.data].map(String)]));
+    })()`);
+    // The browser cancels every download, as after Cancel in its save window. The page is not told.
+    await p.send('Page.setDownloadBehavior', { behavior: 'deny' });
+    await record(p);
+    await record(p, 400);
+    await statesAre(p, /Kept in this browser · Not downloaded yet/, /Kept in this browser · Not downloaded yet/);
+    const samples = await stored();
+    // From now on the browser refuses every write, as with full storage.
+    await p.eval(`IDBObjectStore.prototype.put = function () { throw new DOMException('full', 'QuotaExceededError'); }`);
+    await csv();
+    await statesAre(p, /Kept in this browser · CSV download started .* · This note could not be stored: after a reload/, /Kept in this browser · Not downloaded yet$/);
+    await p.until(`document.querySelector('[role=status][aria-label=Notifications]').innerText.includes('could not store that a download was started')`);
+    await says(p, 'Check that the file is in your downloads');
+    assert.equal(await stored(), samples, 'samples unchanged by the refused write');
+    await p.reload();
+    await nav(p, 'Device');
+    await statesAre(p, /Kept in this browser · Not downloaded yet$/, /Kept in this browser · Not downloaded yet$/);
+    assert.equal(await stored(), samples, 'samples unchanged after the reload');
+    // With room again, the note is stored and stays.
+    await csv();
+    await statesAre(p, /CSV download started [^·]*$/, /Not downloaded yet$/);
+    await p.reload();
+    await nav(p, 'Device');
+    await statesAre(p, /CSV download started [^·]*$/, /Not downloaded yet$/);
+    assert.equal(await stored(), samples);
+  }],
+
   ['keep: without a database it says so, and the download still works', async (p) => {
     await nav(p, 'Device');
     await says(p, 'this browser does not open its storage');
@@ -1920,7 +2477,7 @@ tests.push(
       await sleep(300);
       assert.equal(await listening(), 1);
       await p.click('Stop', 'header');
-      await titleIs(p, 'Device');
+      await titleIs(p, 'Recordings');
       assert.equal(await listening(), 1);
     }
     for (let i = 0; i < 3; i++) await exported(p, 'CSV', i);
@@ -1998,7 +2555,7 @@ const go = async (p: Page, view: string) => {
   await p.until(`document.querySelector('main h2')`);
 };
 const pick = (p: Page, section: string) => p.eval(`(() => {
-  const select = [...document.querySelectorAll('main select')].find((s) => s.options.length === ${SECTIONS.length});
+  const select = [...document.querySelectorAll('main select')].find((s) => s.options.length === ${PAGES.length});
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, [...select.options].find((o) => o.text === ${JSON.stringify(section)}).value);
   select.dispatchEvent(new Event('change', { bubbles: true }));
 })()`);
@@ -2037,6 +2594,8 @@ for (const [w, h, finger] of [
     const found: string[] = [];
     const look = async (name: string) => {
       await sleep(260);
+      // A button is a little smaller while it is pressed. On a busy computer that lasts longer.
+      await p.until(`!document.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === 'transform' && a.effect.target.tagName === 'BUTTON' && a.playState === 'running')`);
       const { problems } = await p.eval<{ problems: string[] }>(TOUCH_AUDIT);
       // With a mouse, compact controls of 36 px are intended.
       found.push(...problems.filter((x) => finger || !x.startsWith('small')).map((x) => `${name}: ${x}`));
@@ -2049,7 +2608,7 @@ for (const [w, h, finger] of [
         await p.until(`document.querySelector('main h2')`);
       }
       if (view !== 'Advanced Settings') await look(view);
-      else for (const section of SECTIONS) {
+      else for (const section of PAGES) {
         if (w < 1280) await pick(p, section);
         else await p.click(section, 'nav[aria-label="Advanced sections"]');
         await p.until(`document.querySelector('[data-section]').getAttribute('aria-label') === ${JSON.stringify(section)}`);
@@ -2216,6 +2775,104 @@ tests.push(
     await p.until('window.__spoken.length === 1');
   }, { width: 320, height: 640 }],
 
+  ['every screen in use, with a recording, history and a draft, fits every width', async (p) => {
+    await p.click('Record signal', 'header');
+    await sleep(1500);
+    await p.eval(`[...document.querySelectorAll('header button')].find((b) => b.innerText.startsWith('Stop')).click()`);
+    await p.until(`document.querySelector('main').innerText.includes('has not been downloaded')`);
+    await nav(p, 'Write');
+    await p.eval(`(${key('H')}).click()`);
+    await p.click('Phrases', 'main');
+    const found: string[] = [];
+    for (const view of VIEWS) {
+      await p.size(1440, 1000);
+      await nav(p, view);
+      await titleIs(p, view);
+      await p.until(`document.querySelector('main h2')`);
+      await sleep(200);
+      await p.eval(`document.querySelectorAll('main details').forEach((d) => (d.open = true))`);
+      for (const [w, h] of [[1440, 1000], [768, 1024], [390, 844], [320, 640]]) {
+        await p.size(w, h);
+        await sleep(250);
+        const r = await p.eval<{ problems: string[] }>(AUDIT);
+        found.push(...r.problems.map((x) => `${view} ${w}: ${x}`));
+        if (shots) await p.screenshot(path.join(shots, `used-${view.replace(/\s/g, '')}-${w}.png`));
+      }
+    }
+    assert.deepEqual(found, []);
+  }],
+
+  ['shell: the narrow navigation stays narrow, and messages can be read again', async (p) => {
+    const width = () => p.eval<number>(`document.querySelector('aside').getBoundingClientRect().width`);
+    await p.until(`document.querySelector('aside').getBoundingClientRect().width > 200`);
+    await p.click('Narrow navigation', 'aside');
+    await p.until(`document.querySelector('aside').getBoundingClientRect().width < 100`);
+    await p.reload();
+    assert.ok((await width()) < 100, 'still narrow after a reload');
+    // Every entry keeps its name for screen readers.
+    const names = await p.eval<string[]>(`[...document.querySelectorAll('nav[aria-label="Main navigation"] button')].map((b) => (b.getAttribute('aria-label') || b.textContent).trim())`);
+    for (const view of VIEWS) assert.ok(names.some((n) => n.includes(view)), view);
+    if (shots) await p.screenshot(path.join(shots, 'state-narrow.png'));
+    await p.click('Widen navigation', 'aside');
+    await p.until(`document.querySelector('aside').getBoundingClientRect().width > 200`);
+
+    await p.click('Messages', 'header');
+    await p.until(`document.querySelector('header section[aria-label=Messages]')`);
+    await p.press('Escape');
+    await p.until(`!document.querySelector('header section[aria-label=Messages]')`);
+    assert.equal(await p.eval(`document.activeElement.getAttribute('aria-label').startsWith('Messages')`), true, 'the focus is back on the button');
+    const phrase = await p.eval<string>(`(() => { const b = [...document.querySelectorAll('main section')].find((s) => /phrase/i.test(s.querySelector('h2, h3')?.innerText ?? '')).querySelector('ul button, div button.nb-btn-small, button.nb-btn-small'); b.click(); return b.innerText; })()`);
+    await titleIs(p, 'Write');
+    assert.ok((await message(p)).includes(phrase.trim()), phrase);
+    assert.equal((await spoken(p)).length, 0, 'a phrase from the dashboard speaks nothing');
+    await p.click('Messages', 'header');
+    await p.until(`document.querySelector('header section[aria-label=Messages] li')`);
+    if (shots) await p.screenshot(path.join(shots, 'state-messages.png'));
+  }],
+
+  ['signal monitor: channel values are those of the samples, and stand still with the picture', async (p) => {
+    await nav(p, 'Signal Monitor');
+    const values = () => p.eval<string>(`[...document.querySelectorAll('main table')].find((t) => t.innerText.includes('RMS')).innerText`);
+    await p.until(`[...document.querySelectorAll('main table')].some((t) => /RMS/.test(t.innerText) && /\\d/.test(t.innerText))`);
+    const first = await values();
+    await p.eval(`(() => { window.__was = ${JSON.stringify(first)}; })()`);
+    await p.until(`[...document.querySelectorAll('main table')].find((t) => t.innerText.includes('RMS')).innerText !== window.__was`);
+    await p.click('Freeze picture', 'main');
+    await sleep(700);
+    const frozen = await values();
+    await sleep(1300);
+    assert.equal(await values(), frozen);
+  }],
+
+  ['drawers: what closes is out of reach at once, and less motion removes it at once', async (p) => {
+    await nav(p, 'Write');
+    await still(p);
+    await p.click('Phrases', 'main');
+    await p.until(`document.querySelector('main button[aria-expanded=true]')`);
+    const open = `[...document.querySelectorAll('main button[aria-expanded]')].find((b) => b.innerText.includes('Phrases'))`;
+    const closing = await p.eval<{ reachable: number; seen: string[] }>(`(async () => {
+      const all = () => [...document.querySelectorAll('main .nb-rise')];
+      const before = all().length;
+      (${open}).click();
+      await new Promise((r) => setTimeout(r, 20));
+      return { reachable: all().filter((e) => !e.closest('[inert]')).length - (before - 1), seen: all().map((e) => (e.closest('[inert]') ? 'inert ' : '') + e.innerText.slice(0, 40)) };
+    })()`);
+    assert.equal(closing.reachable, 0, `after closing: ${JSON.stringify(closing.seen)}`);
+    await sleep(400);
+    assert.equal(await p.eval(`document.querySelectorAll('main [inert]').length`), 0, 'nothing stays behind');
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.reload();
+    await nav(p, 'Write');
+    // The first picture of a fresh page takes this browser a third of a second. That is not what is measured here.
+    await still(p);
+    await p.click('Phrases', 'main');
+    await sleep(100);
+    await still(p);
+    await p.eval(`(${open}).click()`);
+    await sleep(80);
+    assert.equal(await p.eval(`document.querySelectorAll('main [inert]').length`), 0);
+  }],
+
   ['touch: groups of advanced settings fold on a phone and keep their values', async (p) => {
     await touch(p);
     await go(p, 'Advanced Settings');
@@ -2248,6 +2905,18 @@ tests.push(
     await tap(p, chart);
     await p.until(`!document.querySelector('figcaption').innerText.includes('s ago')`);
     await go(p, 'Processing Lab');
+    // Every part of a picture can be tapped from the first moment, also while it is still being uncovered.
+    assert.deepEqual(await p.eval(`(() => {
+      const c = document.querySelector('[data-testid=lab-waveform-canvas]');
+      c.scrollIntoView({ block: 'center', behavior: 'instant' });
+      c.style.animation = 'none'; c.offsetWidth; c.style.animation = '';
+      const running = c.getAnimations();
+      running.forEach((a) => { a.pause(); a.currentTime = 0; });
+      const r = c.getBoundingClientRect();
+      const hit = [0.1, 0.5, 0.9].map((x) => document.elementFromPoint(r.x + r.width * x, r.y + r.height / 2) === c);
+      running.forEach((a) => a.play());
+      return [running.length, ...hit];
+    })()`), [1, true, true, true]);
     await tap(p, `document.querySelector('[data-testid=lab-waveform-canvas]')`);
     await p.until(`/t=.*Filt/s.test(document.querySelector('[data-testid=lab-readout]').innerText)`);
     // The chart comes before the long list of filters, which opens on request.
@@ -2255,7 +2924,2042 @@ tests.push(
     await tap(p, button('Filter settings'));
     await p.until(`!document.querySelector('#lab-parameters').hidden`);
   }, { width: 390, height: 844 }],
+
+  ['3d: the dashboard picture moves, says what it is, stops on request and is given back', async (p) => {
+    await p.until(`document.querySelector('[data-testid=stage]').dataset['3d'] === 'on'`, 15000);
+    const note = await p.eval<string>(`document.querySelector('.nb-stage-note').innerText`);
+    assert.match(note, /Illustration, not brain activity.*simulated eye signal/s);
+    assert.ok((await drawn(p, 600)) > 5, 'it moves');
+    await p.click('Stop the illustration', 'main');
+    await sleep(100);
+    assert.equal(await drawn(p, 600), 0, 'a stopped picture costs nothing');
+    await nav(p, 'Read');
+    await nav(p, 'Dashboard');
+    await p.until(`document.querySelector('[data-testid=stage]').dataset['3d'] === 'on'`, 15000);
+    assert.equal(await drawn(p, 600), 0, 'it stays stopped on the next visit');
+    await p.click('Move the illustration', 'main');
+    assert.ok((await drawn(p, 600)) > 5);
+    // The signal has priority while it is recorded.
+    await p.click('Record signal', 'header');
+    await sleep(200);
+    assert.equal(await drawn(p, 600), 0);
+    await p.eval(`[...document.querySelectorAll('header button')].find((b) => b.innerText.startsWith('Stop')).click()`);
+    await titleIs(p, 'Recordings');
+    // Coming and going must not collect pictures: a browser allows only about 16.
+    for (let i = 0; i < 4; i++) {
+      await nav(p, 'Dashboard');
+      await p.until(`document.querySelector('[data-testid=stage]').dataset['3d'] === 'on'`, 15000);
+      await nav(p, 'Settings');
+      await titleIs(p, 'Settings');
+    }
+    assert.equal(await p.eval(`window.__stages.filter((gl) => !gl.isContextLost()).length`), 0);
+    assert.equal(await drawn(p, 400), 0);
+  }, { before: STAGE_WATCH + settingsBefore({ effects: 'full' }) }],
+
+  ['3d: without graphics, after losing them, or when not wanted, a still drawing takes its place', async (p) => {
+    const still3d = async (why: string) => {
+      await p.until(`document.querySelector('[data-testid=mode-read]')`);
+      await sleep(700);
+      assert.deepEqual(await p.eval(`(() => { const s = document.querySelector('[data-testid=stage]'); return [s.dataset['3d'], s.querySelectorAll('canvas').length, getComputedStyle(s.querySelector('svg')).opacity]; })()`), ['off', 0, '1'], why);
+    };
+    const stored = async (settings: object) => {
+      await p.eval(`localStorage.setItem('neurobridge.settings.v1', JSON.stringify(${JSON.stringify(settings)}))`);
+      p.requests.length = 0;
+      await p.reload();
+    };
+    await p.until(`document.querySelector('[data-testid=stage]').dataset['3d'] === 'on'`, 15000);
+    await p.eval(`window.__stages.find((gl) => !gl.isContextLost() && gl.canvas.isConnected).getExtension('WEBGL_lose_context').loseContext()`);
+    await p.until(`document.querySelector('[data-testid=stage]').dataset['3d'] === 'off'`);
+    await still3d('graphics memory taken away');
+    const notLoaded = () => assert.ok(!p.requests.some((u) => /three|BrainScene/.test(u)), 'the 3D code is not even loaded');
+    for (const settings of [{ effects: 'off' }, { effects: 'full', motion: 'reduced' }]) {
+      await stored(settings);
+      await still3d(JSON.stringify(settings));
+      notLoaded();
+    }
+    // High contrast has no picture at all behind the text, not even a still one.
+    await stored({ effects: 'full', contrast: 'high' });
+    await p.until(`document.querySelector('[data-testid=mode-read]')`);
+    await sleep(700);
+    assert.deepEqual(await p.eval(`(() => { const s = document.querySelector('[data-testid=stage]'); return [s.dataset['3d'], s.querySelectorAll('canvas').length, getComputedStyle(s).display]; })()`), ['off', 0, 'none']);
+    notLoaded();
+    await stored({ effects: 'full' });
+    await p.eval(`sessionStorage.setItem('no3d', '1')`);
+    await p.reload();
+    await still3d('browser without WebGL');
+    await nav(p, 'Signal Monitor');
+    await p.until(`document.querySelector('[data-testid=monitor-waveform]')`);
+    assert.equal(await p.eval(`[...document.querySelectorAll('main button')].some((b) => b.textContent === '3D')`), false, 'nothing is offered that cannot work');
+  }, { before: STAGE_WATCH + settingsBefore({ effects: 'full' }) }],
+
+  ['3d: the signal monitor shows the same samples in depth and returns to the flat chart', async (p) => {
+    await nav(p, 'Signal Monitor');
+    await p.until(`[...document.querySelectorAll('main button')].some((b) => b.textContent === '3D')`);
+    await p.click('3D', 'main');
+    await p.until(`document.querySelector('[data-testid=monitor-3d]')?.dataset.ready === 'true'`, 15000);
+    assert.match(await p.eval<string>(`document.querySelector('figcaption').innerText`), /Simulated/);
+    assert.ok((await drawn(p, 600)) > 5);
+    await p.click('Together', 'main');
+    await p.until(`document.querySelector('[data-testid=monitor-waveform]') && !document.querySelector('[data-testid=monitor-3d]')`);
+    assert.equal(await p.eval(`window.__stages.filter((gl) => !gl.isContextLost()).length`), 0);
+    assert.ok(await p.eval(`document.querySelector('[data-testid=channel-scope]').getAttribute('aria-label').includes('simulator')`));
+  }, { before: STAGE_WATCH + settingsBefore({ effects: 'full' }) }],
+
+  ['signal monitor: a frozen picture can be zoomed and moved, a running one cannot', async (p) => {
+    await nav(p, 'Signal Monitor');
+    const part = () => p.eval<string | undefined>(`document.querySelector('[data-testid=zoom-part]')?.innerText`);
+    await sleep(600);
+    assert.equal(await part(), undefined);
+    await p.click('Freeze picture', 'main');
+    await p.until(`document.querySelector('[data-testid=zoom-part]')`);
+    await still(p);
+    assert.match((await part())!, /^5\.0 s shown, up to 0\.0 s/);
+    assert.equal(await p.eval(`(${button('Later', 'main')}).disabled`), true, 'nothing is newer than the end');
+    await p.click('Zoom in', 'main');
+    await p.until(`/^2\\.5 s shown, up to 1\\.3 s/.test(document.querySelector('[data-testid=zoom-part]').innerText)`);
+    await p.click('Earlier', 'main');
+    await p.until(`/up to 2\\.5 s/.test(document.querySelector('[data-testid=zoom-part]').innerText)`);
+    // Dragging to the right shows what was before.
+    await p.eval(`(() => { const c = document.querySelector('[data-testid=monitor-waveform]'); c.setPointerCapture = () => {}; const r = c.getBoundingClientRect(); const go = (t, x) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: r.left + x, clientY: r.top + 90 })); go('pointerdown', 300); go('pointermove', 500); go('pointerup', 500); })()`);
+    await p.until(`Number(/up to ([\\d.]+) s/.exec(document.querySelector('[data-testid=zoom-part]').innerText)[1]) > 2.7`);
+    await p.click('Show all', 'main');
+    await p.until(`/^15\\.0 s shown, up to 0\\.0 s/.test(document.querySelector('[data-testid=zoom-part]').innerText)`);
+    assert.equal(await p.eval(`(${button('Zoom out', 'main')}).disabled`), true);
+    await p.click('Show live picture', 'main');
+    await p.until(`!document.querySelector('[data-testid=zoom-part]')`);
+  }],
+
+  ['visualizer: every input of the board has its own lane, name and numbers (artificial device)', async (p) => {
+    // Input c rests 100·c counts above the first, so a mixed-up input would show at once.
+    await p.eval(`__usb.signal = (c) => 100 * c`);
+    await usbLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelectorAll('.nb-input-switch').length === 6`);
+    const names = await p.eval<string[]>(`[...document.querySelectorAll('.nb-input-switch')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+    assert.deepEqual(names.map((n) => n.slice(0, 3)), ['CH1', 'CH2', 'CH3', 'CH4', 'CH5', 'CH6']);
+    assert.equal(names.filter((n) => /Horizontal/.test(n)).length, 1);
+    assert.equal(names.filter((n) => /Vertical/.test(n)).length, 1);
+    await p.until(`[...document.querySelectorAll('[data-testid=signal-health] tbody tr')].filter((r) => r.children[3].innerText !== '–').length === 6`);
+    const means = await p.eval<number[]>(`[...document.querySelectorAll('[data-testid=signal-health] tbody tr')].map((r) => Number(r.querySelector('[data-label=Mean]').innerText))`);
+    means.forEach((m, c) => assert.ok(Math.abs(m - (2040 + 4 + 101 * c)) < 1.5, `input ${c + 1}: ${m}`));
+    // Arriving data is no judgement: the steps are listed one by one, and the board has no tested signal.
+    const steps = await p.eval<string>(`document.querySelector('.nb-checks').innerText`);
+    assert.match(steps, /Device connected[\s\S]*Arriving from hardware[\s\S]*Complete here[\s\S]*6 of 6 inputs/);
+    await says(p, 'No finding does not mean a good signal');
+    assert.match(await p.text(), /Unit\s*counts/);
+    assert.doesNotMatch(await p.text(), /µV/);
+    const scope = (kind: string) => p.eval<string>(`document.querySelector('[data-testid=scope-${kind}]').getAttribute('aria-label')`);
+    assert.match(await scope('raw'), /^Raw waveform of 6 inputs/);
+    await p.eval(`document.querySelectorAll('.nb-input-switch input').forEach((e, i) => { if (i === 1 || i === 5) e.click(); })`);
+    await p.until(`/of 4 inputs/.test(document.querySelector('[data-testid=scope-raw]').getAttribute('aria-label'))`);
+    assert.match(await scope('filtered'), /of 4 inputs/);
+    await p.click('Deselect all', 'main');
+    await says(p, 'No input is selected');
+    await p.click('Select all', 'main');
+    await p.until(`/of 6 inputs/.test(document.querySelector('[data-testid=scope-raw]').getAttribute('aria-label'))`);
+    // Another source has other inputs.
+    await nav(p, 'Device');
+    await p.click('Disconnect', 'main');
+    await sourceIs(p, 'SIMULATED');
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelectorAll('.nb-input-switch').length === 2`);
+    await says(p, 'SIMULATED');
+    await says(p, 'Generated values');
+  }, { before: USB_STUB }],
+
+  ['visualizer: the value under the pointer is the sample of that moment (artificial device)', async (p) => {
+    // A slow triangle, known for every sample. The board's own noise is at most 4 counts.
+    await p.eval(`window.__eye = { get h() { const n = (__samples - 1) % 400; return n < 200 ? n * 4 - 400 : 1200 - n * 4; }, v: 0 }`);
+    await bluetoothLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.click('2 s', 'main');
+    await p.until(`/last 2 s/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+    await boardRest(p);
+    await p.click('Pause picture', 'main');
+    await p.eval(`document.querySelector('[role=slider][aria-label^="Read values: raw"]').focus()`);
+    const seen: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const read = `document.querySelector('[role=slider][aria-label^="Read values: raw"]').getAttribute('aria-valuetext')`;
+      const before = await p.eval<string>(read);
+      for (let j = 0; j <= i % 3; j++) await p.press('ArrowLeft');
+      await p.until(`${read} !== ${JSON.stringify(before)}`);
+      await sleep(60);
+      const text = await p.eval<string>(read);
+      const [, minutes, seconds, h] = /^(?:(\d+):)?([\d.]+)(?: s)?: CH1 (-?[\d.]+)/.exec(text) ?? assert.fail(text);
+      const n = Math.round(((Number(minutes ?? 0) * 60 + Number(seconds)) * 1000) / 2) % 400;
+      const wanted = 2048 + (n < 200 ? n * 4 - 400 : 1200 - n * 4);
+      assert.ok(Math.abs(Number(h) - wanted) <= 4.1, `${text}: ${wanted} was sent`);
+      seen.push(text);
+    }
+    assert.ok(new Set(seen).size > 8, 'the readings lie at different moments');
+  }, { before: BLUETOOTH_STUB }],
+
+  ['visualizer: time window, zoom and height of a lane change the picture, and reset does', async (p) => {
+    await nav(p, 'Signal Visualizer');
+    const ink = () => p.eval<number>(`(async () => {
+      // Height of the line of the first input: rows of its lane with its colour.
+      const c = document.querySelector('[data-testid=scope-raw]');
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      // Every change must first be drawn, which takes a moment on a busy computer. The picture is ready when it no longer changes.
+      for (const end = performance.now() + 8000; c.toDataURL() === window.__before; await wait(50)) if (performance.now() > end) throw new Error('the picture did not change');
+      for (let last = '', same = 0, now; same < 2; await wait(250)) { now = c.toDataURL(); same = now === last ? same + 1 : 0; last = now; }
+      window.__before = c.toDataURL();
+      const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, Math.floor(c.height / 2) - 6);
+      const own = getComputedStyle(document.documentElement).getPropertyValue('--nb-in-1').trim().slice(1).match(/../g).map((x) => parseInt(x, 16));
+      let top = Infinity, bottom = -1;
+      for (let y = 0; y < height; y++) for (let x = Math.floor(width * 0.4); x < width; x++) { const i = (y * width + x) * 4; if (own.every((v, k) => Math.abs(data[i + k] - v) < 6)) { top = Math.min(top, y); bottom = y; } }
+      return bottom - top + 1;
+    })()`);
+    const seconds = () => p.eval<string>(`document.querySelector('[role=slider][aria-label^="Read values: raw"]').getAttribute('aria-valuemax')`);
+    for (const s of [1, 2, 3, 10, 5]) {
+      await p.click(`${s} s`, 'main');
+      await p.until(`/last ${s} s/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+      assert.equal(await seconds(), String(s * 1000));
+    }
+    await sleep(1500);
+    await p.click('Pause picture', 'main');
+    await choose(p, 'Height of a lane', '500');
+    const one = await ink();
+    await p.eval('void (window.__unzoomed = window.__before)');
+    await set(p, 'Zoom', 4);
+    const four = await ink();
+    // The line itself is about two pixels thick.
+    assert.ok(four > one * 2.4 && four < one * 4.6, `${one} pixels high, then ${four} at 4 times`);
+    await p.click('Reset zoom', 'main');
+    assert.equal(await ink(), one, 'as high as before');
+    assert.ok(await p.eval('window.__before === window.__unzoomed'), 'the same picture as before, to the pixel');
+    await set(p, 'Zoom', 10);
+    await p.until(`document.querySelector('main output').innerText === '10×'`);
+  }, { before: STEADY_CANVAS }],
+
+  ['visualizer: a stopped picture stays, goes back by windows, and nothing is lost meanwhile (artificial device)', async (p) => {
+    await bluetoothLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.click('1 s', 'main');
+    await p.click('Record signal', 'header');
+    await boardRest(p);
+    await boardRest(p);
+    const part = () => p.eval<string>(`document.querySelector('[data-testid=view-part]').innerText`);
+    const edges = async () => [...(await part()).matchAll(/([\d.]+) s/g)].slice(0, 2).map((m) => Number(m[1]));
+    // Every text that the page shows from here on, however short.
+    await p.eval(`(() => { const e = document.querySelector('[data-testid=view-part]'); window.__told = []; new MutationObserver(() => __told.push(e.innerText)).observe(e, { childList: true, characterData: true, subtree: true }); })()`);
+    await p.click('Pause picture', 'main');
+    await p.until(`/^Stopped/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+    const [from, to] = await edges();
+    assert.ok(Math.abs(to - from - 1) < 0.11, `${from} to ${to}`);
+    await sleep(700);
+    const told = (await p.eval<string[]>('__told')).filter((t) => t.startsWith('Stopped'));
+    assert.deepEqual([...new Set(told)], [await part()], 'the part of the stopped picture is right from the first moment');
+    assert.ok(to > 3.9, `${to}`);
+    const picture = () => p.eval<string>(`document.querySelector('[data-testid=scope-raw]').toDataURL()`);
+    await sleep(300);
+    const still1 = await picture();
+    const samples = await p.eval<number>('__samples');
+    await boardRest(p);
+    assert.equal(await picture(), still1, 'the picture stands still');
+    assert.ok((await p.eval<number>('__samples')) > samples + 900, 'the board goes on');
+    await p.click('Previous window', 'main');
+    await p.until(`!document.querySelector('[data-testid=view-part]').innerText.includes('${to.toFixed(1)} s')`);
+    const [from2, to2] = await edges();
+    assert.ok(Math.abs(to2 - from) < 0.11 && Math.abs(from2 - (from - 1)) < 0.11, `${from2} to ${to2}`);
+    // The words change at once, the picture with the next frame.
+    await p.eval(`void (window.__still = ${JSON.stringify(still1)})`);
+    await p.until(`document.querySelector('[data-testid=scope-raw]').toDataURL() !== window.__still`);
+    await p.click('Next window', 'main');
+    await p.until(`document.querySelector('[data-testid=view-part]').innerText.includes('to ${to.toFixed(1)} s')`);
+    assert.equal(await p.eval(`(${button('Next window')}).disabled`), true);
+    // Muscle filter, stopped picture, cleared picture: the recording holds what was received, all of it.
+    await p.click('EMG > 70 Hz', 'main');
+    await p.click('Back to live', 'main');
+    await p.click('Clear picture', 'main');
+    await p.click('Stop', 'header');
+    await titleIs(p, 'Recordings');
+    const csv = await exported(p, 'CSV');
+    assert.match(csv, /^time_ms,raw_h,raw_v,filtered_h,filtered_v,marker$/m);
+    const times = timesOf(csv);
+    assert.ok(times.length > 2900, `${times.length} samples`);
+    for (let i = 1; i < times.length; i++) assert.equal(times[i] - times[i - 1], 2, `sample ${i}`);
+    const rows = csv.split('\n').filter((l) => /^\d/.test(l)).map((l) => l.split(',').map(Number));
+    assert.ok(rows.every((r) => Math.abs(r[1] - 2048) <= 4), 'received values, not those of the picture');
+    const json = JSON.parse(await exported(p, 'JSON'));
+    assert.equal(json.frames?.length ?? json.samples?.length, times.length);
+  }, { before: BLUETOOTH_STUB + DOWNLOADS }],
+
+  ['visualizer: filters are named in their order, act on one input or on all, and can be reset', async (p) => {
+    await nav(p, 'Signal Visualizer');
+    const stages = () => p.eval<string[]>(`[...document.querySelectorAll('[data-testid=filter-stages] li')].map((e) => e.innerText)`);
+    const are = async (...wanted: string[]) => {
+      await p.until(`document.querySelectorAll('[data-testid=filter-stages] li').length === ${wanted.length}`);
+      assert.deepEqual(await stages(), wanted);
+    };
+    await are('Received samples', 'High-pass 0.1 Hz', 'Notch 50 Hz', 'Low-pass 10 Hz (EOG)');
+    await p.click('1 Hz', 'main');
+    await says(p, 'A gaze that is held looks like a short pulse');
+    await p.click('60 Hz', 'main');
+    await p.click('EEG < 45 Hz', 'main');
+    await are('Received samples', 'High-pass 1 Hz', 'Notch 60 Hz', 'Low-pass 45 Hz (EEG)');
+    await says(p, 'it still shows eye movements, not brain activity');
+    const only = (value: string) => choose(p, 'Applies to', value);
+    await only('1');
+    await p.click('Filters on', 'main');
+    await are('Received samples', 'No filter');
+    await only('0');
+    await are('Received samples', 'High-pass 1 Hz', 'Notch 60 Hz', 'Low-pass 45 Hz (EEG)');
+    await only('all');
+    await says(p, 'The inputs have different filters');
+    await p.click('Standard filters', 'main');
+    await are('Received samples', 'High-pass 0.1 Hz', 'Notch 50 Hz', 'Low-pass 10 Hz (EOG)');
+    // Only the picture: the filters of eye control are as they were.
+    assert.equal(await p.eval(`localStorage.getItem('neurobridge.settings.v1')?.includes('emg') ?? false`), false);
+    for (const [choice, kinds] of [['Raw', ['raw']], ['Filtered', ['filtered']], ['Both', ['raw', 'filtered']]] as const) {
+      await p.click(choice, 'main');
+      await p.until(`document.querySelectorAll('main canvas[data-testid^=scope-]').length === ${kinds.length}`);
+      assert.deepEqual(await p.eval(`[...document.querySelectorAll('main canvas[data-testid^=scope-]')].map((e) => e.dataset.testid)`), kinds.map((k) => `scope-${k}`));
+      assert.deepEqual(await p.eval(`[...document.querySelectorAll('main .nb-kind')].map((e) => e.innerText)`), kinds.map((k) => k.toUpperCase()));
+    }
+  }],
+
+  ['pictures say where the signal comes from: simulated, replayed simulation, connected device (artificial)', async (p) => {
+    const words = () => p.eval<string[]>(`[...document.querySelectorAll('main [data-testid=picture-source]')].map((e) => e.innerText)`);
+    const edges = () => p.eval<string[]>(`[...document.querySelectorAll('main .nb-scope')].map((e) => e.dataset.source)`);
+    // The word behind the lines: its colour is found in the lower left corner of the plot, and nowhere without a word.
+    const ground = (id: string) => `(() => {
+      const c = document.querySelector('[data-testid=${id}]');
+      const { data } = c.getContext('2d').getImageData(Math.round(c.width * 0.09), Math.round(c.height * 0.7), Math.round(c.width * 0.2), Math.round(c.height * 0.2));
+      let warm = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] > data[i + 2]) warm++;
+      return warm;
+    })()`;
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelectorAll('main .nb-scope').length === 2`);
+    assert.deepEqual(await words(), ['Simulated', 'Simulated']);
+    assert.deepEqual(await edges(), ['SIMULATED', 'SIMULATED']);
+    await p.click('Record signal', 'header');
+    await sleep(1500);
+    await p.click('Stop', 'header');
+    await titleIs(p, 'Recordings');
+    await nav(p, 'Device');
+    await p.until(`document.querySelector('[data-testid=device-waveform]')`);
+    // The word SIMULATED stands in the picture.
+    await p.until(`${ground('device-waveform')} > 100`);
+    await p.click('Replay', 'main');
+    await sourceIs(p, 'RECORDED');
+    await p.until(`document.querySelector('main .nb-scope').dataset.source === 'RECORDED'`);
+    await nav(p, 'FFT Visualizer');
+    await p.until(`document.querySelectorAll('main [data-testid=picture-source]').length === 2`);
+    assert.deepEqual(await words(), ['Replay, simulated', 'Replay, simulated']);
+    assert.deepEqual([...new Set(await edges())], ['RECORDED']);
+    await usbLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelectorAll('main .nb-scope').length === 2`);
+    assert.deepEqual([...new Set(await words())], ['Live device']);
+    assert.deepEqual([...new Set(await edges())], ['LIVE']);
+    await sleep(800);
+    assert.equal(await p.eval(ground('scope-raw')), 0, 'no word behind a signal that is being measured');
+  }, { before: `${USB_STUB}${settingsBefore({ theme: 'dark', effects: 'off' })}` }],
+
+  ['visualizer: “Combined” shows both lines at once, and reads the same values as each picture alone', async (p) => {
+    await nav(p, 'Signal Visualizer');
+    await sleep(2500);
+    await p.click('Pause picture', 'main');
+    const read = async (choice: string) => {
+      await p.click(choice, 'main');
+      await p.until(`document.querySelectorAll('main canvas[data-testid^=scope-]').length === 1`);
+      await p.eval(`document.querySelector('main [role=slider][aria-label^="Read values"]').focus()`);
+      for (let i = 0; i < 6; i++) await p.press('ArrowLeft');
+      await p.until(`!/Nothing/.test(document.querySelector('main [role=slider][aria-label^="Read values"]').getAttribute('aria-valuetext'))`);
+      await sleep(150);
+      return p.eval<string>(`document.querySelector('main [role=slider][aria-label^="Read values"]').getAttribute('aria-valuetext')`);
+    };
+    const numbers = (s: string) => (s.split(': ')[1].match(/-?\d+\.\d/g) ?? []).map(Number);
+    const raw = await read('Raw');
+    const filtered = await read('Filtered');
+    const both = await read('Combined');
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('main .nb-kind')].map((e) => e.innerText)`), ['RAW', 'FILTERED']);
+    assert.equal(both.split(': ')[0], raw.split(': ')[0], 'the same sample');
+    const [r, f, b] = [raw, filtered, both].map(numbers);
+    assert.deepEqual(b, [r[0], f[0], r[1], f[1]], `${raw} | ${filtered} | ${both}`);
+    // Both lines are in the picture: the colour of the input and the grey of the received signal.
+    const ink = await p.eval<number[]>(`(() => {
+      const c = document.querySelector('[data-testid=scope-combined]');
+      const { data } = c.getContext('2d').getImageData(Math.round(c.width * 0.2), 40, Math.round(c.width * 0.6), Math.round(c.height * 0.38));
+      const style = getComputedStyle(document.documentElement);
+      return ['--nb-in-1'].map((n) => { const own = style.getPropertyValue(n).trim().slice(1).match(/../g).map((x) => parseInt(x, 16)); let k = 0; for (let i = 0; i < data.length; i += 4) if (own.every((v, j) => Math.abs(data[i + j] - v) < 8)) k++; return k; });
+    })()`);
+    assert.ok(ink[0] > 200, `the filtered line is drawn in the colour of its input: ${ink}`);
+  }],
+
+  ['visualizer: a change of the picture fades over, and is there at once with reduced motion', async (p) => {
+    const fades = `(() => { window.__fades = 0; const go = Element.prototype.animate; Element.prototype.animate = function (...a) { if (this.classList.contains('nb-scope-last')) window.__fades++; return go.apply(this, a); }; })()`;
+    await p.eval(fades);
+    assert.ok(await p.eval(`document.querySelector('[data-testid=signal-edge]').getContext('2d').getImageData(0, 0, 9999, 40).data.some((v) => v > 0)`), 'a line under the bar follows the signal');
+    await nav(p, 'Signal Visualizer');
+    await p.click('Raw', 'main');
+    await p.until(`document.querySelectorAll('main .nb-scope').length === 1`);
+    await p.click('Filtered', 'main');
+    await p.until(`document.querySelector('[data-testid=scope-filtered]') && document.querySelectorAll('main .nb-scope').length === 1`);
+    assert.equal(await p.eval('window.__fades'), 1, 'from raw to filtered');
+    await p.click('2 s', 'main');
+    await p.until('window.__fades === 2');
+    await p.until(`!document.querySelector('.nb-scope-last')`);
+    await nav(p, 'Settings');
+    await p.click('Reduced', 'main');
+    await nav(p, 'Signal Visualizer');
+    await p.click('Raw', 'main');
+    await p.until(`document.querySelector('[data-testid=scope-raw]')`);
+    await sleep(200);
+    assert.equal(await p.eval('window.__fades'), 2, 'nothing fades any more');
+    assert.equal(await p.eval(`document.querySelector('[data-testid=signal-edge]')`), null, 'the moving line under the bar is not there either');
+  }],
+
+  ['monitor: channel tiles show the newest samples, and the gauges agree with the verdict', async (p) => {
+    await nav(p, 'Signal Monitor');
+    const value = (c: string, part = 'value') => p.eval<string>(`document.querySelector('[data-testid=channel-meters] [data-channel=${c}] [data-part=${part}]').textContent`);
+    await p.until(`/^[+−]\\d+\\.\\d$/.test(document.querySelector('[data-testid=channel-meters] [data-part=value]')?.textContent)`);
+    const states = () => p.eval<Record<string, string>>(`Object.fromEntries([...document.querySelectorAll('[data-testid=quality-gauges] > li')].map((e) => [e.dataset.gauge, e.dataset.state]))`);
+    const tier = () => p.eval<string>(`document.querySelector('[data-testid=quality-gauges]').closest('.nb-card').innerText`);
+    await p.until(`[...document.querySelectorAll('[data-testid=quality-gauges] > li')].every((e) => e.dataset.state === 'fine')`);
+    assert.match(await tier(), /Good signal/);
+    // A look to the right crosses its limit within the last second, and the tile says so.
+    await eyesAfter(p, 'Look right', 0);
+    await p.until(`(() => { const part = (n) => document.querySelector('[data-channel=h] [data-part=' + n + ']').textContent; if (parseInt(part('share')) < 100) return false; window.__reached = part('highest'); return true; })()`, 3000);
+    const reached = await p.eval<string>('window.__reached');
+    assert.ok(Number(reached.slice(1)) > 60, reached);
+    await p.click('Noisy', 'main');
+    await p.until(`[...document.querySelectorAll('[data-testid=quality-gauges] > li')].some((e) => e.dataset.state !== 'fine')`, 12000);
+    await p.until(`!/Good signal/.test(document.querySelector('[data-testid=quality-gauges]').closest('.nb-card').innerText)`);
+    const now = await states();
+    const worst = Object.values(now).includes('high') ? /Poor signal/ : /Fair signal/;
+    assert.match(await tier(), worst, JSON.stringify(now));
+    await p.click('Freeze picture', 'main');
+    await says(p, 'as frozen');
+    await sleep(300);
+    const held = await value('v');
+    await sleep(700);
+    assert.equal(await value('v'), held, 'frozen values stay');
+  }],
+
+  ['fft: the highest value of every line can be held, and starts again with another input', async (p) => {
+    await nav(p, 'FFT Visualizer');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'ready'`, 15000);
+    // Into the window first. Otherwise the browser glides there by itself, and the page still moves at the next press.
+    const hold = () => p.eval(`(() => { const l = [...document.querySelectorAll('main label')].find((e) => e.innerText.includes('Hold highest')); l.scrollIntoView({ block: 'center', behavior: 'instant' }); l.click(); })()`);
+    const slider = `document.querySelector('[aria-label="Read the spectrum at one frequency"]')`;
+    /** Reads one low frequency, where eye movements are, for a while: [value now, highest value] each time it changes. */
+    const readings = (ms: number) => p.eval<[number, number][]>(`(async () => {
+      const key = (e, name) => e.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+      const all = [];
+      for (const end = performance.now() + ${ms}; performance.now() < end; await new Promise((r) => setTimeout(r, 30))) {
+        // The picture makes room for a note while a new input fills, and comes back as a new one.
+        const e = ${slider};
+        const text = e?.getAttribute('aria-valuetext') ?? '';
+        if (text === 'Nothing read yet' && document.activeElement !== e) {
+          // Outside the window it is not drawn, and has nothing to read.
+          e.scrollIntoView({ block: 'center', behavior: 'instant' });
+          e.focus({ preventScroll: true });
+          key(e, 'ArrowRight');
+        }
+        const m = /amplitude ([\\d.]+) .*highest amplitude ([\\d.]+)/.exec(text);
+        if (m && String(all.at(-1)) !== String([+m[1], +m[2]])) all.push([+m[1], +m[2]]);
+      }
+      ${slider}.blur();
+      return all;
+    })()`);
+    await hold();
+    await p.until(`document.querySelector('.nb-scope[data-held=true]')`);
+    await says(p, 'the highest value of every frequency');
+    await p.eval(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Look left').click()`);
+    const seen = await readings(7500);
+    assert.ok(seen.length > 10, `${seen.length} readings`);
+    seen.forEach(([now, top], i) => assert.ok(top >= now && top >= (seen[i - 1]?.[1] ?? 0), `reading ${i}: ${now} now, ${top} highest`));
+    // The movement has left the analysed seconds again. Its value stays as the highest one.
+    const [last, highest] = seen.at(-1)!;
+    assert.equal(highest, Math.max(...seen.map(([now]) => now), seen[0][1]));
+    assert.ok(highest > last * 1.5, `${last} now, ${highest} highest`);
+    await p.click('CH2', 'main');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'ready'`);
+    const other = await readings(2500);
+    assert.ok(other.length, 'the other input can be read');
+    assert.ok(other[0][1] < highest, `${other[0][1]} at the other input, ${highest} at the first one`);
+    await hold();
+    await p.until(`document.querySelector('.nb-scope[data-held=false]')`);
+  }, { before: STEADY_CANVAS + settingsBefore({ effects: 'off' }) }],
+
+  ['colours: another theme is there at once, fades over the page, and never holds up a press', async (p) => {
+    await p.eval(`(() => { window.__fades = 0; new MutationObserver((all) => all.forEach((m) => document.documentElement.dataset.recolour === '' && m.oldValue === null && window.__fades++)).observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ['data-recolour'] }); })()`);
+    const dark = `document.documentElement.classList.contains('dark')`;
+    const before = await p.eval<boolean>(dark);
+    await p.eval(`document.querySelector('header button[aria-label^="Use "]').click()`);
+    await p.until(`${dark} === ${!before}`, 600);
+    await p.until('window.__fades === 1');
+    await p.until(`document.documentElement.dataset.recolour === undefined`);
+    // In the middle of the fade everything can be pressed, at the place where it is.
+    assert.equal(await p.eval(`(() => {
+      const theme = document.querySelector('header button[aria-label^="Use "]');
+      // The list of screens is longer than the window, so each entry is brought into its sight first.
+      const hit = (e) => { e.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); };
+      theme.click();
+      return new Promise((done) => setTimeout(() => done(document.documentElement.dataset.recolour === '' && hit(theme) && [...document.querySelectorAll('aside nav button')].every(hit)), 90));
+    })()`), true);
+    await p.until(`${dark} === ${before}`, 600);
+    await p.click('Help', 'nav');
+    await titleIs(p, 'Help');
+    await nav(p, 'Settings');
+    for (const [name, wanted] of [['Dark', true], ['Light', false]] as const) {
+      await p.click(name, 'main');
+      await p.until(`${dark} === ${wanted}`, 600);
+      assert.equal(await p.eval(`document.querySelector('main .nb-tile[aria-pressed=true]').innerText.trim()`), name);
+    }
+    // The charts have the colours of the new theme, not of the one before.
+    await nav(p, 'Signal Monitor');
+    await p.until(`document.querySelector('[data-testid=monitor-waveform]')`);
+    await p.eval(`document.querySelector('header button[aria-label^="Use "]').click()`);
+    await p.until(dark);
+    await p.until(`(() => { const c = document.querySelector('[data-testid=monitor-waveform]'); return c.getContext('2d').getImageData(3, c.height - 3, 1, 1).data[0] < 60; })()`, 2500);
+    const fades = await p.eval<number>('window.__fades');
+    await nav(p, 'Settings');
+    await p.click('Reduced', 'main');
+    await p.click('Light', 'main');
+    await p.until(`!(${dark})`);
+    assert.equal(await p.eval('window.__fades'), fades, 'no fade with reduced motion');
+  }, { before: settingsBefore({ theme: 'light' }) }],
+
+  ['loading: a screen that comes slowly shows its name and outline first, and no signal', async (p) => {
+    await p.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await p.send('Network.emulateNetworkConditions', { offline: false, latency: 900, downloadThroughput: -1, uploadThroughput: -1 });
+    // It is there for less than a second, so the page itself writes down what it saw first.
+    await p.eval(`(() => {
+      new MutationObserver((_, me) => {
+        const s = document.querySelector('[data-testid=screen-skeleton]');
+        if (!s) return;
+        me.disconnect();
+        window.__outline = [s.dataset.shape, s.getAttribute('role'), s.innerText.includes('Signal Monitor'), s.querySelectorAll('canvas').length, document.querySelectorAll('main h2').length, !!document.querySelector('[data-testid=monitor-waveform]')];
+      }).observe(document.body, { childList: true, subtree: true });
+      [...document.querySelectorAll('aside nav button')].find((b) => b.innerText.includes('Signal Monitor')).click();
+    })()`);
+    await p.until('window.__outline', 3000);
+    assert.deepEqual(await p.eval('window.__outline'), ['chart', 'status', true, 0, 0, false]);
+    await p.until(`document.querySelector('[data-testid=monitor-waveform]') && !document.querySelector('[data-testid=screen-skeleton]')`, 12000);
+    // Somebody who saves data gets nothing in advance. Here that also keeps the screen from being there already.
+  }, { before: `Object.defineProperty(navigator, 'connection', { value: { saveData: true } });` }],
+
+  ['loading: the other screens are fetched while nothing else happens, so they open at once', async (p) => {
+    await p.until(`performance.getEntriesByType('resource').some((r) => /AdvancedView/.test(r.name))`, 15000);
+    await p.eval(`(() => { window.__seen = 0; new MutationObserver(() => { if (document.querySelector('[data-testid=screen-skeleton]')) window.__seen++; }).observe(document.body, { childList: true, subtree: true }); })()`);
+    for (const view of VIEWS.slice(4)) await nav(p, view);
+    assert.equal(await p.eval('window.__seen'), 0);
+  }],
+
+  ['help: every request has a symbol beside its words, own ones too, and the question repeats it', async (p) => {
+    await nav(p, 'Help');
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-help-id]')].filter((b) => b.querySelectorAll('.nb-help-symbol svg').length !== 1 || !b.innerText.trim()).length`), 0);
+    const drawings = await p.eval<number>(`new Set([...document.querySelectorAll('[data-help-id] .nb-help-symbol svg')].map((s) => s.innerHTML)).size`);
+    assert.equal(drawings, 10, 'no two requests look alike');
+    await p.click('Need Water', 'main');
+    await p.until(`document.querySelector('dialog .nb-help-symbol')`);
+    assert.deepEqual(await spoken(p), []);
+    await p.click('Cancel', 'dialog');
+  }],
+
+  ['write: the button that saved or copied shows a tick for a moment', async (p) => {
+    await nav(p, 'Write');
+    await p.eval(`document.querySelector('#message').focus()`);
+    await p.type('Hello');
+    const ticks = `[...document.querySelectorAll('main .nb-btn')].filter((b) => b.querySelector('path.nb-draw')).map((b) => b.innerText.trim())`;
+    // The page itself writes down every change. Asked from outside, a busy computer would look when the tick is gone.
+    await p.eval(`(() => { window.__ticks = []; new MutationObserver(() => { const now = ${ticks}.join('+'); if (now !== (window.__ticks.at(-1) ?? '')) window.__ticks.push(now); }).observe(document.querySelector('main'), { childList: true, subtree: true }); })()`);
+    await p.click('Save', 'main');
+    await p.until(`window.__ticks[0] === 'Save'`, 1200);
+    await p.until(`${ticks}.length === 0`, 4000);
+  }],
+
+  ['visualizer: missing samples are counted, and the spectrum starts again behind them (artificial device)', async (p) => {
+    await usbLive(p);
+    // "Here" is the window on show. In the longest one the gap is still there when a busy computer gets to it.
+    await nav(p, 'Signal Visualizer');
+    await p.click('10 s', 'main');
+    await nav(p, 'FFT Visualizer');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'ready'`, 15000);
+    await p.eval(`(async () => { __usb.drop = true; while (__usb.dropped < 60) await new Promise((r) => setTimeout(r, 5)); __usb.drop = false; })()`);
+    const lost = await p.eval<number>('__usb.dropped');
+    // Never across the gap: the newest segment is complete again only after a whole FFT length. Until then the older ones are used.
+    await nav(p, 'Signal Visualizer');
+    const missing = `Number(document.querySelector('[data-testid=signal-health]')?.innerText.match(/Samples missing\\s*([\\d,]+)/)[1])`;
+    assert.ok(await p.eval(`[...document.querySelectorAll('main [aria-pressed=true], main [aria-checked=true]')].some((b) => b.innerText === '10 s')`), 'the window is kept');
+    await p.until(`${missing} === ${lost}`);
+    await says(p, `${lost} missing here`);
+  }, { before: USB_STUB }],
+
+  ['recordings: a file without times asks for its rate, keeps its holes, and goes out again as a table without an empty cell', async (p) => {
+    const row = (i: number) => `${i % 256},${1000 + i},${3000 - i},7`;
+    const file = path.join(work, 'from-chords.csv');
+    // As Chords writes it: no times, no rate, and no row for a missing sample.
+    writeFileSync(file, 'Counter,Channel1,Channel2,Channel3\n' + Array.from({ length: 700 }, (_, i) => i).filter((i) => i < 300 || i >= 305).map(row).join('\n'));
+    await nav(p, 'Device');
+    await still(p);
+    await p.setFile('main input[aria-label="Choose a recording"]', file);
+    const form = `document.querySelector('form[aria-label="Missing information of the file"]')`;
+    await p.until(form);
+    assert.equal(await p.eval(`${form}.querySelector('input').value`), '', 'no rate is suggested as if it were known');
+    assert.equal(await p.eval(`[...${form}.querySelectorAll('button')].find((b) => b.innerText === 'Open with this').disabled`), true);
+    await p.type('7');
+    await p.until(`${form}.innerText.includes('A number from 60 to 5000')`);
+    await p.eval(`${form}.querySelector('input').select()`);
+    await p.type('500');
+    await p.click('Open with this', 'main');
+    await says(p, '500 samples per second you entered');
+    await says(p, '5 samples are missing in one place');
+    await says(p, 'does not say which unit');
+    await p.click('Download from-chords.csv as a table for other programs', 'main');
+    await p.until('__files.length === 1');
+    const lines = (await p.eval<string>('__files[0]')).trim().split('\n').map((l) => l.split(','));
+    assert.equal(lines.length, 701);
+    assert.deepEqual([lines[300], lines[301], lines[305], lines[306]].map((l) => l.slice(0, 4).join()), ['299,0.598000,1299,2701', '300,0.600000,NaN,NaN', '304,0.608000,NaN,NaN', '305,0.610000,1305,2695']);
+    assert.ok(lines.flat().every((c) => c !== ''));
+    // The same question in the Processing Lab.
+    await nav(p, 'Processing Lab');
+    await p.until(`document.querySelector('main input[type=file]')`);
+    await p.setFile('main input[type=file]', file);
+    await p.until(form);
+    await p.type('500');
+    await p.click('Open with this', 'main');
+    await says(p, '695 samples');
+    await says(p, '500 Hz');
+  }, { before: DOWNLOADS }],
+
+  ['visualizer: the part on show goes out with every input, and a hole in it has no numbers (artificial device)', async (p) => {
+    await usbLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.click('Raw', 'main');
+    await p.click('10 s', 'main');
+    await p.until(`document.querySelector('[data-testid=picture-facts]')?.innerText.includes('of 5,000 samples of each input')`);
+    await p.eval(`(async () => { __usb.drop = true; while (__usb.dropped < 30) await new Promise((r) => setTimeout(r, 5)); __usb.drop = false; })()`);
+    const lost = await p.eval<number>('__usb.dropped');
+    await p.until(`document.querySelector('[data-testid=signal-health]').innerText.includes('${lost} missing here')`);
+    await p.click('Pause picture', 'main');
+    await p.click('Save this window', 'main');
+    await p.until('__files.length === 1');
+    const [head, ...rows] = (await p.eval<string>('__files[0]')).trim().split('\n').map((l) => l.split(','));
+    assert.deepEqual(head, ['Counter', 'time_s', ...[1, 2, 3, 4, 5, 6].map((c) => `CH${c}_raw`), ...[1, 2, 3, 4, 5, 6].map((c) => `CH${c}_filtered`)]);
+    const empty = rows.filter((r) => r[2] === 'NaN');
+    assert.equal(empty.length, lost);
+    assert.ok(empty.every((r) => r.slice(2).every((c) => c === 'NaN')));
+    const steps = rows.slice(1).map((r, i) => Number(r[1]) - Number(rows[i][1]));
+    assert.ok(steps.every((s) => Math.abs(s - 0.002) < 1e-9), 'one row for every 2 ms');
+    // Every input carries its own numbers: the artificial board gives input c a level of 2040 + c.
+    for (let c = 0; c < 6; c++) assert.ok(rows.filter((r) => r[2] !== 'NaN').every((r) => Number(r[2 + c]) >= 2040 + c && Number(r[2 + c]) <= 2048 + c), `input ${c + 1}`);
+  }, { before: USB_STUB + DOWNLOADS }],
+
+  ['visualizer: what the scale leaves out and what the converter cuts off is said beside the picture (artificial device)', async (p) => {
+    await p.eval(`__usb.exact = (c, n) => c === 0 ? (n % 500 < 250 ? 4095 : 2048) : 2048 + (n % 9)`);
+    await usbLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.click('Raw', 'main');
+    await p.until(`__said('scope-raw', 'at the end of the converter')`);
+    assert.equal(await p.eval(`__said('scope-raw', 'outside the scale')`), false, 'a scale that fits the signal leaves nothing out');
+    await choose(p, 'Height of a lane', '500');
+    await p.until(`__said('scope-raw', 'outside the scale ▲')`);
+    // The Signal Monitor has its own range. A peak outside it must not look like a plateau.
+    await nav(p, 'Signal Monitor');
+    await p.until(`document.querySelector('canvas[data-testid=monitor-waveform]')`);
+    await choose(p, 'Range', '300');
+    await p.until(`__said('monitor-waveform', 'Outside the scale ▲')`);
+  }, { before: USB_STUB + CANVAS_WORDS }],
+
+  ['hardware centre: jumps of the counter, silences and faults are counted apart (artificial device)', async (p) => {
+    await usbLive(p);
+    await nav(p, 'Hardware Centre');
+    await hwTab(p, 'USB diagnostics');
+    const count = (label: string) => `Number(new RegExp(${JSON.stringify(label)} + '\\\\s*([\\\\d,]+)').exec(document.querySelector('[data-testid=hw-traffic]')?.innerText)?.[1].replace(',', ''))`;
+    await p.until(`${count('Valid packets')} > 100`);
+    // Exactly 20, however busy the computer is: more than 255 at once could not be seen in the counter.
+    await p.eval('__usb.skip = 2');
+    await p.until(`__usb.dropped === 20 && ${count('Jumps of the counter')} === 1 && ${count('Samples lost')} === __usb.dropped`);
+    const before = await p.eval<number>(count('Pauses, loss not known'));
+    // A second of silence; everything made meanwhile comes late, and nothing is lost by it.
+    await p.eval(`(async () => { __usb.hold = true; await new Promise((r) => setTimeout(r, 1000)); __usb.hold = false; })()`);
+    await p.until(`${count('Pauses, loss not known')} > ${before}`);
+    assert.ok(await p.eval(`${count('Samples lost')} === __usb.dropped`), 'a silence is no proof of a loss');
+    await p.eval('__overflow()');
+    await p.until(`${count('Faults of the stream')} >= 1`);
+    await says(p, 'no proof');
+  }, { before: USB_STUB }],
+
+  ['fft: a known tone appears at its frequency, with its amplitude and its power (artificial device)', async (p) => {
+    await p.eval(toneOnEyes(20, 300));
+    await bluetoothLive(p);
+    await nav(p, 'FFT Visualizer');
+    await p.click('Raw', 'main');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'ready'`, 15000);
+    await p.until(`Number(document.querySelector('[data-testid=spectrum-peak]').dataset.hz) > 0 && /4 of 4/.test(document.querySelector('[data-testid=fft-facts]').innerText)`, 15000);
+    const r = await p.eval<{ facts: string; peak: string; hz: number; shares: number[]; powers: number[] }>(`(() => {
+      const bands = [...document.querySelectorAll('[data-band]')];
+      return { facts: document.querySelector('[data-testid=fft-facts]').innerText, peak: document.querySelector('[data-testid=spectrum-peak]').innerText, hz: Number(document.querySelector('[data-testid=spectrum-peak]').dataset.hz),
+        shares: bands.map((b) => Number(b.querySelector('[data-share]').dataset.share)), powers: bands.map((b) => Number(b.querySelector('[data-power]').dataset.power)) };
+    })()`);
+    // The rate is the nominal one unless the busy page made the artificial board clearly slower.
+    const rate = Number(/([\d.]+) Hz/.exec(r.facts)![1]);
+    assert.match(r.facts, /FFT size\s*1024/);
+    assert.ok(Math.abs(Number(/Frequency resolution\s*([\d.]+)/.exec(r.facts)![1]) - rate / 1024) < 0.001, r.facts);
+    assert.ok(Math.abs(Number(/Highest frequency\s*([\d.]+)/.exec(r.facts)![1]) - rate / 2) < 0.1, r.facts);
+    assert.ok(Math.abs(r.hz - (20 * rate) / 500) <= rate / 1024, `${r.hz} Hz`);
+    // 20 Hz lies almost on line 41, so the amplitude is read with less than 1 % of loss.
+    const amplitude = Number(/amplitude ([\d.]+)/.exec(r.peak)![1]);
+    assert.ok(Math.abs(amplitude - 300) < 6, r.peak);
+    assert.ok(Math.abs(r.powers[3] - 300 ** 2 / 2) < 900, `beta power ${r.powers[3]} instead of 45000`);
+    assert.ok(r.shares[3] > 0.99, `shares ${r.shares}`);
+    assert.ok(Math.abs(r.shares.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+    // The other eye channel holds only noise.
+    await p.click('CH2', 'main');
+    await p.until(`document.querySelector('[data-testid=fft-status]').innerText.includes('CH2')`);
+    await p.until(`Number(document.querySelector('[data-band=beta] [data-power]').dataset.power) < 20`);
+    // The filter for eye movements takes the tone away, and says so.
+    await p.click('CH1', 'main');
+    await p.click('Filtered', 'main');
+    // A low-pass of second order at 10 Hz leaves 1 / (1 + (f / 10)⁴) of the power. On a busy computer the artificial
+    // board sends more slowly; the tone then lies lower and more of it remains, so the shown rate decides what is right.
+    await p.until(`(() => {
+      const rate = Number(/([\\d.]+) Hz/.exec(document.querySelector('[data-testid=fft-facts]').innerText)[1]);
+      const expected = 45000 / (1 + ((20 * rate) / 500 / 10) ** 4);
+      const power = Number(document.querySelector('[data-band=beta] [data-power]').dataset.power);
+      return power > expected * 0.6 && power < expected * 1.36;
+    })()`);
+    await says(p, 'The filters of this input weaken the range from 13 to 30 Hz');
+    // Pressing a range marks it, and pressing again ends that.
+    await p.eval(`document.querySelector('[data-band=beta]').click()`);
+    await p.until(`document.querySelector('[data-band=beta]').getAttribute('aria-pressed') === 'true'`);
+    await p.eval(`document.querySelector('[data-band=beta]').click()`);
+    await p.until(`document.querySelector('[data-band=beta]').getAttribute('aria-pressed') === 'false'`);
+  }, { before: BLUETOOTH_STUB }],
+
+  ['fft: nothing is shown before there are enough samples, nor without a source (artificial device)', async (p) => {
+    await bluetoothLive(p);
+    const status = () => p.eval<string | undefined>(`document.querySelector('[data-testid=fft-status]')?.dataset.status`);
+    await nav(p, 'FFT Visualizer');
+    // The longest FFT needs more than eight seconds.
+    await choose(p, 'FFT size', '4096');
+    // Read in one moment: on a busy computer the eight seconds are over before the next question.
+    const early = await p.eval<{ status: string; hz: string; shares: string[]; facts: string }>(`(async () => {
+      const at = (id) => document.querySelector('[data-testid=' + id + ']');
+      while (at('fft-status')?.dataset.status !== 'collecting') await new Promise((r) => setTimeout(r, 20));
+      return { status: at('fft-status').innerText, hz: at('spectrum-peak').dataset.hz, shares: [...document.querySelectorAll('[data-band] [data-share]')].map((e) => e.innerText), facts: at('fft-facts').innerText };
+    })()`);
+    assert.match(early.status, /\d+ of 4096/);
+    assert.equal(early.hz, '');
+    assert.deepEqual(early.shares, ['–', '–', '–', '–', '–']);
+    assert.match(early.facts, /Signal used\s*–/);
+    await choose(p, 'FFT size', '256');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'ready'`);
+    await p.click('Pause picture', 'main');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'paused'`);
+    const shares = () => p.eval<string>(`[...document.querySelectorAll('[data-band] [data-share]')].map((e) => e.dataset.share).join()`);
+    await sleep(500);
+    const before = await shares();
+    await boardRest(p);
+    assert.equal(await shares(), before, 'the result belongs to the stopped picture');
+    await p.click('Back to live', 'main');
+    await p.until(`[...document.querySelectorAll('[data-band] [data-share]')].map((e) => e.dataset.share).join() !== ${JSON.stringify(before)}`);
+    // Lost and connected again: no value of the old connection is left.
+    // A stopped picture outlives its source, but never pretends that the source is still there.
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelector('.nb-checks')?.innerText.includes('Arriving from hardware')`);
+    await p.click('Pause picture', 'main');
+    await p.eval('__unplug()');
+    await sourceIs(p, 'DISCONNECTED');
+    await says(p, 'The stopped picture belongs to an earlier source');
+    await p.until(`/Not connected[\\s\\S]*Nothing arrives[\\s\\S]*3 of 3 inputs/.test(document.querySelector('.nb-checks').innerText)`);
+    await p.click('Back to live', 'main');
+    await says(p, 'No source');
+    await nav(p, 'FFT Visualizer');
+    await says(p, 'There is no source, so there is nothing to calculate');
+    assert.equal(await p.eval(`document.querySelectorAll('[data-band]').length`), 0);
+    assert.equal(await status(), undefined);
+    await bluetoothLive(p);
+    await nav(p, 'FFT Visualizer');
+    await p.until(`document.querySelector('[data-testid=fft-status]')?.dataset.status === 'ready'`, 12000);
+  }, { before: BLUETOOTH_STUB }],
+
+  ['beta candle: follows the calculated share and claims nothing about the brain (artificial device)', async (p) => {
+    await p.eval(toneOnEyes(20, 300));
+    await bluetoothLive(p);
+    await nav(p, 'FFT Visualizer');
+    await p.click('Raw', 'main');
+    await p.click('Beta Candle', 'main');
+    const share = `Number(document.querySelector('[data-testid=beta-candle]').dataset.share)`;
+    await p.until(`${share} > 0.98`, 15000);
+    const height = () => p.eval<number>(`document.querySelector('.nb-candle-flame').getBoundingClientRect().height`);
+    const high = await height();
+    const text = await p.eval<string>(`document.querySelector('[data-testid=beta-candle]').innerText`);
+    assert.match(text, /Experimental frequency indicator/);
+    assert.match(text, /of the power lies between 13 and 30 Hz/);
+    assert.match(text, /CH1/);
+    assert.match(text, /measures eye movements, not brain activity\. The flame does not show attention, concentration or relaxation/);
+    // Nowhere else on the screen may it sound like a statement about the mind.
+    assert.doesNotMatch((await p.text()).replaceAll('The flame does not show attention, concentration or relaxation', ''), /focus|concentrat|attention|relax|stress|\bmental/i);
+    await p.eval(toneOnEyes(2, 300));
+    await p.until(`${share} < 0.02`, 15000);
+    await sleep(300);
+    assert.ok((await height()) < high * 0.3, `flame ${high} pixels, then ${await height()}`);
+    await p.until(`document.querySelector('[data-testid=beta-candle] figure path')`);
+  }, { before: BLUETOOTH_STUB }],
+
+  ['visualizer: one panel fills the screen and gives it back', async (p) => {
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelector('[data-testid=scope-raw]')?.width > 300`);
+    const height = () => p.eval<number>(`document.querySelector('[data-testid=scope-raw]').getBoundingClientRect().height`);
+    const before = await height();
+    await still(p);
+    await p.click('Full screen: Raw waveform', 'main');
+    await p.until(`document.fullscreenElement`);
+    await p.until(`document.querySelector('[data-testid=scope-raw]').getBoundingClientRect().height > ${before + 80}`);
+    assert.ok(await p.eval(`document.fullscreenElement.contains(document.querySelector('[data-testid=view-part]'))`), 'the controls are there too');
+    await p.click('Leave full screen: Raw waveform', 'main');
+    await p.until(`!document.fullscreenElement`);
+    await p.until(`Math.abs(document.querySelector('[data-testid=scope-raw]').getBoundingClientRect().height - ${before}) < 2`);
+  }],
+
+  ['visualizer: with reduced motion it draws twice a second and nothing flickers', async (p) => {
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.reload();
+    await nav(p, 'Signal Visualizer');
+    await p.click('Raw', 'main');
+    await sleep(500);
+    // Times taken inside the page: on a busy computer two seconds of this program can be longer.
+    const gaps = await p.eval<number[]>(`new Promise((done) => {
+      const at = [], f = CanvasRenderingContext2D.prototype.setTransform;
+      CanvasRenderingContext2D.prototype.setTransform = function (...a) {
+        if (this.canvas.dataset.testid === 'scope-raw' && at.push(performance.now()) === 5) done(at.slice(1).map((t, i) => t - at[i]));
+        return f.apply(this, a);
+      };
+    })`);
+    assert.ok(gaps.every((ms) => ms > 440), `redrawn after ${gaps.map(Math.round)} ms`);
+    await nav(p, 'FFT Visualizer');
+    await p.click('Beta Candle', 'main');
+    await p.until(`document.querySelector('.nb-candle-flicker')`, 15000);
+    assert.ok((await p.eval<number>(`parseFloat(getComputedStyle(document.querySelector('.nb-candle-flicker')).animationDuration)`)) < 0.01);
+  }],
+
+  ['visualizer: with a fixed height, every narrow lane still shows numbers above and below its middle (artificial device)', async (p) => {
+    await usbLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.click('Raw', 'main');
+    await choose(p, 'Height of a lane', '2048');
+    await p.until(`document.querySelectorAll('main .nb-lane, main [data-testid=scope-raw]').length`);
+    const texts = await p.eval<string[]>(`new Promise((done) => {
+      const f = CanvasRenderingContext2D.prototype.fillText, out = [];
+      let id = null;
+      CanvasRenderingContext2D.prototype.fillText = function (t, x, y) {
+        if (this.canvas.dataset.testid === 'scope-raw') { out.push(String(t)); id ??= setTimeout(() => { CanvasRenderingContext2D.prototype.fillText = f; done(out); }, 12); }
+        return f.call(this, t, x, y);
+      };
+    })`);
+    // One picture at least: six lanes, each with 1000, 2000 and 3000 counts.
+    for (const n of ['1000', '2000', '3000']) assert.ok(texts.filter((t) => t === n).length >= 6, `${n} is missing: ${texts.join(' ')}`);
+  }, { before: USB_STUB }],
+
+  ['visualizer: the strip of the last minute and dragging move a stopped picture (artificial device)', async (p) => {
+    await usbLive(p);
+    await nav(p, 'Signal Visualizer');
+    await p.click('1 s', 'main');
+    await p.until(`/last 1 s/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+    const strip = `document.querySelector('[data-testid=history-strip]')`;
+    await p.until(`Number(${strip}.getAttribute('aria-valuemax')) > 4`, 15000);
+    const edges = async () => [...(await p.eval<string>(`document.querySelector('[data-testid=view-part]').innerText`)).matchAll(/([\d.]+) s/g)].slice(0, 2).map((m) => Number(m[1]));
+    await p.eval(`${strip}.focus()`);
+    await p.press('Home');
+    await p.until(`/^Stopped: 0\\.0 s to 1\\.0 s/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+    await p.press('ArrowRight');
+    await p.until(`/^Stopped: 1\\.0 s to 2\\.0 s/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+    // Dragging the picture by half its width to the left shows half a window later.
+    await p.eval(`(() => {
+      const e = document.querySelector('[role=slider][aria-label^="Read values: raw"]');
+      e.setPointerCapture = () => {};
+      e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = e.getBoundingClientRect();
+      const go = (t, x) => e.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: r.left + x, clientY: r.top + 60 }));
+      const wide = r.width - 80;
+      go('pointerdown', 80 + wide * 0.75); go('pointermove', 80 + wide * 0.5); go('pointermove', 80 + wide * 0.25); go('pointerup', 80 + wide * 0.25);
+    })()`);
+    await p.until(`/^Stopped: 1\\.5 s to 2\\.5 s/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+    // A press on the strip puts that moment into the middle.
+    await p.eval(`(() => {
+      const e = ${strip};
+      e.setPointerCapture = () => {};
+      const r = e.getBoundingClientRect();
+      const go = (t, x) => e.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: r.left + r.width * x, clientY: r.top + 9 }));
+      go('pointerdown', 1 - 2.5 / 60); go('pointerup', 1 - 2.5 / 60);
+    })()`);
+    const { newest } = await p.eval<{ newest: number }>(`({ newest: Number(${strip}.getAttribute('aria-valuemax')) + 1 })`);
+    await p.until(`!document.querySelector('[data-testid=view-part]').innerText.includes('to 2.5 s')`);
+    const [, to] = await edges();
+    assert.ok(Math.abs(to - (newest - 2)) < 0.16, `${to}, newest ${newest}`);
+    assert.equal(await p.eval(`document.querySelector('[data-testid=source-badge]').dataset.source`), 'LIVE', 'the source goes on');
+    await p.click('Back to live', 'main');
+    await p.until(`/^Live/.test(document.querySelector('[data-testid=view-part]').innerText)`);
+  }, { before: USB_STUB }],
+
+  ['visualizer: two markers measure time and values between samples (artificial device)', async (p) => {
+    // A slow triangle, known for every sample. The board's own noise is at most 4 counts.
+    await p.eval(`window.__eye = { get h() { const n = (__samples - 1) % 400; return n < 200 ? n * 4 - 400 : 1200 - n * 4; }, v: 0 }`);
+    await bluetoothLive(p);
+    await nav(p, 'Signal Visualizer');
+    await boardRest(p);
+    await boardRest(p);
+    await p.click('Measure', 'main');
+    await p.until(`document.querySelector('[data-testid=measure]')`);
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=view-part]').innerText`), /^Stopped/);
+    await p.click('Raw', '[data-testid=measure]');
+    const wanted = (ms: number) => { const n = Math.round(ms / 2) % 400; return 2048 + (n < 200 ? n * 4 - 400 : 1200 - n * 4); };
+    const seconds = (t: string) => { const [m, s] = t.includes(':') ? t.split(':') : ['0', t]; return Number(m) * 60 + parseFloat(s); };
+    const read = () => p.eval<{ facts: string[]; row: string[] }>(`({ facts: [...document.querySelectorAll('[data-testid=measure] dd')].map((e) => e.innerText), row: [...document.querySelector('[data-testid=measure] tbody tr').children].map((e) => e.innerText) })`);
+    for (const [a, b] of [[0.2, 0.3], [0.7, 0.45]]) {
+      const before = JSON.stringify((await read()).facts);
+      await p.eval(`for (const [m, part] of [['A', ${a}], ['B', ${b}]]) {
+        const e = document.querySelector('[data-testid=measure] [aria-label="Marker ' + m + '"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, String(Number(e.min) + (Number(e.max) - Number(e.min)) * part));
+        e.dispatchEvent(new Event('input', { bubbles: true }));
+      }`);
+      await p.until(`JSON.stringify([...document.querySelectorAll('[data-testid=measure] dd')].map((e) => e.innerText)) !== ${JSON.stringify(before)}`);
+      const { facts, row } = await read();
+      const [at, bt] = [seconds(facts[0]) * 1000, seconds(facts[1]) * 1000];
+      const apart = facts[2].endsWith('ms') ? parseFloat(facts[2]) : parseFloat(facts[2]) * 1000;
+      assert.ok(Math.abs(Math.abs(bt - at) - apart) < 1.01, facts.join());
+      assert.ok(Math.abs(parseFloat(facts[3]) - 1000 / apart) < 0.006, facts.join());
+      assert.ok(Math.abs(Number(row[1]) - wanted(at)) <= 4.1, `${row.join()} at ${at}: ${wanted(at)}`);
+      assert.ok(Math.abs(Number(row[2]) - wanted(bt)) <= 4.1, `${row.join()} at ${bt}: ${wanted(bt)}`);
+      const difference = Number(row[3].replace('−', '-').replace('+', ''));
+      assert.ok(Math.abs(difference - (Number(row[2]) - Number(row[1]))) < 0.02, row.join());
+    }
+    await p.click('Back to live', 'main');
+    await p.until(`!document.querySelector('[data-testid=measure]')`);
+  }, { before: BLUETOOTH_STUB }],
+
+  ['fft: window, noise threshold and range decide what is named, and the formulas follow (artificial device)', async (p) => {
+    // 20.02 Hz lies on line 41 of 1024. 35.4 Hz lies half-way between two lines.
+    await p.eval(`window.__eye = { get h() { const t = __samples / 500; return Math.round(300 * Math.sin(2 * Math.PI * 41 * 500 / 1024 * t) + 60 * Math.sin(2 * Math.PI * 72.5 * 500 / 1024 * t)); }, v: 0 }`);
+    await bluetoothLive(p);
+    await nav(p, 'FFT Visualizer');
+    await p.click('Raw', 'main');
+    const peaks = () => p.eval<string[][]>(`[...document.querySelectorAll('[data-testid=fft-peaks] tbody tr')].map((r) => [...r.children].map((c) => c.innerText))`);
+    const formulas = () => p.eval<string>(`document.querySelector('[data-testid=fft-formulas]').innerText`);
+    const full = `/4 of 4/.test(document.querySelector('[data-testid=fft-facts]').innerText)`;
+    await p.until(`document.querySelectorAll('[data-testid=fft-peaks] tbody tr').length === 2 && ${full}`, 20000);
+    const rate = Number(/([\d.]+) Hz/.exec(await p.eval<string>(`document.querySelector('[data-testid=fft-facts]').innerText`))![1]);
+    const near = (text: string, value: number, by: number) => assert.ok(Math.abs(parseFloat(text) - value) <= by, `${text}, not ${value}`);
+    const hann = await peaks();
+    near(hann[0][1], (41 * rate) / 1024, 0.02);
+    near(hann[0][2], 300, 4);
+    near(hann[1][1], (72.5 * rate) / 1024, 0.27);
+    // Half-way between two lines a Hann window reads 15 % too low. A flat top does not.
+    near(hann[1][2], 60 * 0.849, 2);
+    assert.match(await formulas(), /0\.5 − 0\.5·cos\(2πn\/N\)/);
+    await choose(p, 'Window', 'flattop');
+    await p.until(`/Window\\s*Flat top/.test(document.querySelector('[data-testid=fft-facts]').innerText) && document.querySelectorAll('[data-testid=fft-peaks] tbody tr').length === 2`);
+    await p.until(`Math.abs(parseFloat(document.querySelectorAll('[data-testid=fft-peaks] tbody tr')[1].children[2].innerText) - 60) < 2`);
+    near((await peaks())[0][2], 300, 4);
+    assert.match(await formulas(), /0\.21557895/);
+    assert.match(await formulas(), new RegExp(`${rate} / 1024 = ${(rate / 1024).toFixed(4)} Hz`));
+    // Above 30 Hz the smaller one is the strongest, and the page says that something stronger lies below.
+    await choose(p, 'Window', 'hann');
+    await choose(p, 'Frequencies from', '20');
+    await choose(p, 'Frequencies from', '40');
+    await p.until(`document.querySelector('[data-testid=spectrum-peak]').innerText.includes('No single frequency')`);
+    await says(p, 'The strongest part of the signal is slower than 40.0 Hz');
+    await choose(p, 'Frequencies from', '0');
+    await p.until(`document.querySelectorAll('[data-testid=fft-peaks] tbody tr').length === 2`);
+    const above = (await peaks()).map((r) => parseFloat(r[3]));
+    assert.ok(above[0] > above[1] && above[1] > 10, above.join());
+    // The dominant frequency is read from the same result.
+    const readings = await p.eval<string>(`document.querySelector('[data-testid=fft-readings]').innerText`);
+    assert.match(readings, new RegExp(`Dominant frequency\\s*${((41 * rate) / 1024).toFixed(2)} Hz`));
+    assert.doesNotMatch((await p.text()).replace('say nothing about the brain, concentration, relaxation or mood', ''), /concentrat|relax|attention|mood|\bmental/i);
+  }, { before: BLUETOOTH_STUB }],
+
+  ['fft: frequencies over time show a change when it happened, and a hole where samples are missing (artificial device)', async (p) => {
+    // Ten seconds of 12 Hz, then 36 Hz.
+    await p.eval(`__usb.exact = (c, n) => 2048 + Math.round(400 * Math.sin(2 * Math.PI * (n < 3000 ? 12 : 36) * n / 500))`);
+    await usbLive(p);
+    await nav(p, 'FFT Visualizer');
+    await p.click('Raw', 'main');
+    await choose(p, 'FFT size', '256');
+    const area = `document.querySelector('[role=slider][aria-label^="Read the frequencies over time"]')`;
+    await p.until(area);
+    await p.until(`Number(/36\\.\\d+|35\\.\\d+/.test(document.querySelector('[data-testid=spectrum-peak]').innerText))`, 20000);
+    // Between these two moments of the board nothing arrives, in seconds.
+    const [gone, back] = await p.eval<number[]>(`(async () => { const from = __usb.made; __usb.drop = true; while (__usb.dropped < 60) await new Promise((r) => setTimeout(r, 5)); __usb.drop = false; return [from / 500, __usb.made / 500]; })()`);
+    await sleep(2500);
+    await p.click('Pause picture', 'main');
+    await sleep(700);
+    /** Value at a moment, in seconds before the end, and a frequency. */
+    const at = (ago: number, hz: number) => p.eval<{ text: string }>(`(async () => {
+      const e = ${area};
+      e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = e.getBoundingClientRect();
+      const left = 62, right = r.width - 14, top = 30, bottom = r.height - 26;
+      e.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.left + right - (${ago} / 60) * (right - left), clientY: r.top + bottom - (${hz} / 60) * (bottom - top) }));
+      for (let i = 0; i < 6; i++) await new Promise((f) => requestAnimationFrame(f));
+      await new Promise((f) => setTimeout(f, 60));
+      return { text: e.getAttribute('aria-valuetext') };
+    })()`);
+    const db = async (ago: number, hz: number) => {
+      const { text } = await at(ago, hz);
+      const m = /: (?:(−?)([\d.]+) decibels|no result)$/.exec(text) ?? assert.fail(text);
+      return m[2] === undefined ? null : Number(m[2]) * (m[1] ? -1 : 1);
+    };
+    const length = await p.eval<number>(`(() => { const m = /to (?:(\\d+):)?([\\d.]+)/.exec(document.querySelector('[data-testid=view-part]').innerText); return Number(m[1] ?? 0) * 60 + Number(m[2]); })()`);
+    const early = length - 4;
+    assert.ok((await db(early, 12))! > (await db(early, 36))! + 40, 'first the slow tone');
+    assert.ok((await db(0.6, 36))! > (await db(0.6, 12))! + 40, 'then the fast one');
+    // A column belongs to the 256 samples before it. One whose samples include the hole has no result; its neighbours have.
+    const segment = 256 / 500;
+    assert.equal(await db(length - (gone + back + segment) / 2, 36), null, 'no column across missing samples');
+    assert.notEqual(await db(length - (gone - 0.4), 36), null, 'a column before the hole');
+    assert.notEqual(await db(length - (back + segment + 0.4), 36), null, 'a column after the hole');
+  }, { before: USB_STUB }],
+
+  ['hardware centre: without a look at the sockets it claims nothing, and the simulator is no hardware', async (p) => {
+    await nav(p, 'Device');
+    await still(p);
+    await p.click('Hardware Centre', 'main');
+    await titleIs(p, 'Hardware Centre');
+    await hwState(p, 'unknown');
+    assert.equal(await p.eval(`document.querySelector('[data-testid=board]').dataset.solid`), 'false');
+    const facts = () => p.eval<string>(`document.querySelector('[data-testid=hw-facts]').innerText`);
+    assert.match(await facts(), /Identification\s*Not identified/);
+    assert.doesNotMatch(await facts(), /303A|NPG-LITE|499|COM5/, 'nothing from earlier days is told as a fact of now');
+    assert.doesNotMatch(await facts(), /from the board|\nmeasured/);
+    await says(p, 'The source of the app is now the simulator');
+    await hwTab(p, 'Connection check');
+    assert.deepEqual((await hwSteps(p)).slice(0, 4), ['blocked', 'blocked', 'blocked', 'blocked']);
+    assert.ok(!(await hwSteps(p)).includes('passed'));
+    await says(p, 'A web page cannot see this by itself.');
+    await p.eval(`document.querySelector('.nb-way > [data-step=socket] button').click()`);
+    await says(p, 'npm.cmd run usb');
+    await hwTab(p, 'USB diagnostics');
+    await says(p, 'The sockets cannot be seen from here');
+    await says(p, 'The look at the USB sockets is switched off for this server.');
+    await hwTab(p, 'Signal quality');
+    await says(p, 'No hardware is being checked.');
+    await p.until(`/warning|clear/.test(document.querySelector('[data-testid=hw-verdict]').dataset.verdict)`);
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-verdict]').innerText`), /Simulated/);
+    assert.equal(await p.eval(`document.querySelector('[data-testid=hw-chain] li:last-child').dataset.state`), 'blocked', 'simulated values pass no check of the hardware');
+    await sleep(1500);
+    await hwTab(p, 'USB diagnostics');
+    assert.doesNotMatch(await p.eval<string>(`document.querySelector('[data-testid=hw-log]').innerText`), /Signal/, 'the simulator writes nothing into the log');
+  }],
+
+  ['hardware centre: what Windows sees is told at once, and a detected chip is not yet a board (artificial Windows)', async (p) => {
+    await nav(p, 'Hardware Centre');
+    await hwState(p, 'not-detected');
+    await hwTab(p, 'Connection check');
+    assert.deepEqual(await hwSteps(p), ['failed', ...Array(7).fill('blocked')]);
+    await says(p, '2 of 2 sockets on the outside report “nothing connected”, from Windows.');
+    await p.eval('__windows.naming()');
+    await hwStep(p, 'number', 'running');
+    await p.eval('__windows.plug()');
+    await hwState(p, 'detected');
+    assert.deepEqual(await hwSteps(p), ['passed', 'passed', 'passed', 'passed', 'pending', 'blocked', 'blocked', 'blocked']);
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-state]').innerText`), /Only its answer can show whether it is an NPG Lite/);
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-testid=hw-chain] li')].map((e) => e.dataset.state)`), ['passed', 'pending', 'blocked', 'blocked', 'blocked']);
+    assert.deepEqual(await p.eval(`(({ solid, flowing }) => [solid, flowing])(document.querySelector('[data-testid=board]').dataset)`), ['true', 'false']);
+    assert.equal(await p.eval(`document.querySelector('.nb-board-labels [data-part=chip] b').innerText`), 'not asked yet');
+    await hwTab(p, 'Overview');
+    const facts = await p.eval<string>(`document.querySelector('[data-testid=hw-facts]').innerText`);
+    assert.match(facts, /Identification\s*Not identified/);
+    assert.match(facts, /303A:1001/);
+    await hwTab(p, 'USB diagnostics');
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-sockets]').innerText`), /Socket 2[\s\S]*303A:1001[\s\S]*COM7/);
+    const log = () => p.eval<string>(`document.querySelector('[data-testid=hw-log]').innerText`);
+    assert.match(await log(), /Socket 2: connected, 303A:1001, the number of the board’s chip/);
+    assert.match(await log(), /COM7/);
+    await p.eval('__windows.fault()');
+    await hwTab(p, 'Connection check');
+    await p.eval('__windows.unplug()');
+    await hwState(p, 'not-detected');
+    // A device that starts but cannot say what it is points to the cable.
+    await p.eval('__windows.fault()');
+    await hwStep(p, 'number', 'failed');
+    await says(p, 'Use another USB cable that carries data');
+    // The local server ends: what it said is no longer true, and is taken back.
+    await p.eval('__windows.end()');
+    await hwState(p, 'unknown');
+    await p.click('Check USB again', 'main');
+    await hwState(p, 'not-detected');
+    assert.equal(await p.eval('__windows.asked'), 2);
+    await hwTab(p, 'USB diagnostics');
+    assert.match(await log(), /The local server no longer answers/);
+  }, { before: WINDOWS_STUB }],
+
+  ['hardware centre: the check leads step by step to a steady stream (artificial device)', async (p) => {
+    // A slow, different movement on every input, with the last digits a converter always has.
+    await p.eval(`__usb.exact = (c, n) => 2048 + Math.round((180 + 20 * c) * Math.sin(2 * Math.PI * (0.7 + 0.45 * c) * n / 500)) + ((n * 7 + c * 3) % 3)`);
+    await nav(p, 'Hardware Centre');
+    await hwTab(p, 'Connection check');
+    assert.equal(await p.eval(`(${button('Choose port and connect')}).disabled`), true, 'first the question about electrodes');
+    await hwConnect(p);
+    await hwStep(p, 'packets', 'passed');
+    assert.deepEqual((await hwSteps(p)).slice(0, 7), Array(7).fill('passed'));
+    assert.notEqual((await hwSteps(p))[7], 'passed', 'ten seconds are not over yet');
+    await hwState(p, 'receiving');
+    await hwStep(p, 'steady', 'passed', 25000);
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-passed]').innerText`), /8 of 8 passed/);
+    assert.equal(await p.eval(`document.querySelector('.nb-board-labels [data-part=chip] b').innerText`), 'NPG-LITE-6CH');
+    assert.deepEqual(await p.eval('__usb.commands'), ['STOP', 'WHORU', 'START'], 'nothing else is ever sent');
+    await hwTab(p, 'Overview');
+    const facts = await p.eval<string>(`document.querySelector('[data-testid=hw-facts]').innerText`);
+    assert.match(facts, /Firmware\s*NPG-LITE-6CH\s*from the board\s*it does not report its version/);
+    assert.match(facts, /Inputs\s*6\s*from the board/);
+    assert.match(facts, /Sample rate, expected\s*500 Hz\s*by definition/);
+    assert.match(facts, /Sample rate, measured\s*[\d.]+ ± [\d.]+ Hz/);
+    assert.match(facts, /no microvolts/);
+    await p.until(`document.querySelector('[data-testid=board]').dataset.flowing === 'true'`);
+    await hwTab(p, 'Signal quality');
+    // The clock of the artificial board follows a busy page, so its rate may be named. Its signal has no fault.
+    await p.until(`[...document.querySelectorAll('[data-testid=hw-matrix] [data-grade]')].length > 30`);
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-testid=hw-matrix] [data-grade=warn], [data-testid=hw-matrix] [data-grade=bad]')].map((e) => e.innerText)`), []);
+    assert.equal(await p.eval(`document.querySelector('[data-check=continuity]').dataset.grade`), 'ok');
+    await says(p, 'No finding is not the same as a good signal');
+    assert.doesNotMatch(await p.eval<string>(`document.body.innerText`), /Good signal/, 'open inputs on a bench are never called good');
+    await hwTab(p, 'USB diagnostics');
+    const traffic = await p.eval<string>(`document.querySelector('[data-testid=hw-traffic]').innerText`);
+    assert.match(traffic, /Unreadable bytes\s*0/);
+    assert.match(traffic, /Samples lost\s*0/);
+    assert.ok(Number(/Valid packets\s*([\d,]+)/.exec(traffic)![1].replace(',', '')) > 5000, traffic);
+    // Disconnected on request: no fault, and nothing of the signal is left standing as if it were now.
+    await hwTab(p, 'Connection check');
+    await still(p);
+    await p.click('Disconnect', 'main');
+    await hwState(p, 'unknown');
+    assert.ok(!(await hwSteps(p)).includes('failed'));
+    await hwTab(p, 'USB diagnostics');
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-attempts]').innerText`), /Attempt 1[\s\S]*Ended on request/);
+  }, { before: USB_STUB }],
+
+  ['hardware centre: every kind of failure stops at its own step, in plain words (artificial device)', async (p) => {
+    await nav(p, 'Hardware Centre');
+    await hwTab(p, 'Connection check');
+    const failsAt = async (step: string, words: RegExp) => {
+      await hwStep(p, step, 'failed', 20000);
+      const all = await hwSteps(p);
+      const at = all.indexOf('failed');
+      assert.ok(all.slice(at + 1).every((s) => s === 'blocked'), `${step}: ${all.join()}`);
+      await p.until(`document.querySelector('[data-testid=hw-step]').dataset.step === '${step}'`);
+      assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-step]').innerText`), words, step);
+      assert.equal(await p.eval(`document.querySelector('[data-testid=board]').dataset.flowing`), 'false');
+    };
+    await p.eval(`void (__usb.wrong = 'taken')`);
+    await hwConnect(p);
+    await failsAt('access', /Close Chords, Arduino and other tabs/);
+    await hwState(p, 'error');
+    await p.eval(`void Object.assign(__usb, { wrong: null, reply: null })`);
+    await hwConnect(p);
+    await failsAt('protocol', /Press RESET on the board once[\s\S]*Do not flash the board/);
+    await hwState(p, 'error');
+    await p.eval(`void Object.assign(__usb, { wrong: 'silent', reply: 'NPG-LITE-6CH' })`);
+    await hwConnect(p);
+    await failsAt('packets', /Nothing arrives after START/);
+    await hwState(p, 'connected');
+    await still(p);
+    await p.click('Disconnect', 'main');
+    await hwState(p, 'unknown');
+    await p.eval(`void (__usb.wrong = 'values')`);
+    await hwConnect(p);
+    await failsAt('packets', /Data arrives, but it cannot be read/);
+    await hwState(p, 'error');
+    await still(p);
+    await p.click('Disconnect', 'main');
+    await hwTab(p, 'USB diagnostics');
+    assert.equal(await p.eval(`document.querySelectorAll('[data-testid=hw-attempts] > li').length`), 4);
+    // Only the first two are failures of the attempt itself. No port was opened in the first one.
+    const reached = await p.eval<number[]>(`[...document.querySelectorAll('[data-testid=hw-attempts] > li')].map((e) => e.querySelectorAll('[data-done=true]').length).reverse()`);
+    assert.deepEqual(reached.slice(0, 3), [0, 1, 3]);
+  }, { before: USB_STUB }],
+
+  ['hardware centre: an interruption is counted, told and healed (artificial device)', async (p) => {
+    await nav(p, 'Hardware Centre');
+    await hwTab(p, 'Connection check');
+    await hwConnect(p);
+    await hwStep(p, 'packets', 'passed');
+    await p.eval('__pull()');
+    await hwStep(p, 'packets', 'failed');
+    await hwState(p, 'error');
+    await says(p, 'The connection broke off.');
+    await hwTab(p, 'USB diagnostics');
+    const traffic = () => p.eval<string>(`document.querySelector('[data-testid=hw-traffic]').innerText`);
+    assert.match(await traffic(), /Attempts\s*1[\s\S]*Interruptions\s*1/);
+    assert.match(await traffic(), /Valid packets\s*–/, 'no number of the lost connection stands there as if it were now');
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-log]').innerText`), /ERROR/);
+    await hwTab(p, 'Connection check');
+    await hwConnect(p);
+    await hwStep(p, 'packets', 'passed');
+    await hwTab(p, 'USB diagnostics');
+    assert.match(await traffic(), /Attempts\s*2/);
+    await hwTab(p, 'Signal quality');
+    await p.until(`document.querySelector('[data-check=interruption]')?.dataset.grade === 'warn'`);
+    await says(p, 'The samples on show come from the present one.');
+  }, { before: USB_STUB }],
+
+  ['hardware centre: the log can be filtered, searched, copied, saved and cleared (artificial device)', async (p) => {
+    await p.eval(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => void (window.__copied = t) } })`);
+    await nav(p, 'Hardware Centre');
+    await hwTab(p, 'Connection check');
+    await hwConnect(p);
+    await hwStep(p, 'packets', 'passed');
+    await hwTab(p, 'USB diagnostics');
+    const lines = () => p.eval<Array<{ severity: string; part: string; text: string; time: string }>>(`[...document.querySelectorAll('[data-testid=hw-log] p[data-severity]')].map((e) => ({ severity: e.dataset.severity, part: e.querySelector('i').innerText, text: e.querySelector('span').innerText, time: e.querySelector('time').innerText }))`);
+    const usual = await lines();
+    assert.ok(usual.length > 2 && usual.every((l) => l.severity !== 'DEBUG' && /^\d\d:\d\d:\d\d\.\d{3}$/.test(l.time)), JSON.stringify(usual));
+    const toggle = (s: string) => p.eval(`document.querySelector('.nb-severity[data-severity=${s}] input').click()`);
+    await toggle('DEBUG');
+    await p.until(`document.querySelector('[data-testid=hw-log] [data-severity=DEBUG]')`);
+    // What was really sent and answered.
+    const debug = (await lines()).filter((l) => l.severity === 'DEBUG').map((l) => l.text).join('\n');
+    for (const word of ['STOP', 'WHORU', 'START', 'NPG-LITE-6CH']) assert.ok(debug.includes(word), `${word} is missing: ${debug}`);
+    await toggle('INFO');
+    await p.until(`!document.querySelector('[data-testid=hw-log] [data-severity=INFO]')`);
+    await toggle('INFO');
+    await choose(p, 'Component', 'Protocol');
+    await p.until(`[...document.querySelectorAll('[data-testid=hw-log] p[data-severity] i')].every((e) => e.innerText === 'Protocol')`);
+    await choose(p, 'Component', 'all');
+    await p.eval(`document.querySelector('main input[type=search]').focus()`);
+    await p.type('whoru');
+    await p.until(`[...document.querySelectorAll('[data-testid=hw-log] p[data-severity] span')].every((e) => /whoru/i.test(e.innerText))`);
+    const found = await lines();
+    assert.ok(found.length > 0);
+    assert.match(await p.eval<string>(`document.querySelector('[data-testid=hw-log-count]').innerText`), new RegExp(`^${found.length} of \\d+ entries$`));
+    await p.click('Copy log', 'main');
+    await p.until('window.__copied');
+    assert.equal((await p.eval<string>('__copied')).split('\n').length, found.length);
+    await p.click('Save log', 'main');
+    await p.until('__files.length === 1');
+    const file = await p.eval<string>('__files[0]');
+    assert.match(file, /^NeuroBridge hardware log\nSaved /);
+    assert.match(file, /containing “whoru”/);
+    assert.match(file, /\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} {2}DEBUG/);
+    await p.click('Clear', 'main');
+    await p.until(`/^0 of [0-3] entries$/.test(document.querySelector('[data-testid=hw-log-count]').innerText)`);
+  }, { before: USB_STUB + DOWNLOADS }],
+
+  ['hardware centre: faults of the signal are found on the right input, explained, and gone when they are over (artificial device)', async (p) => {
+    const good = `(c, n) => 2048 + Math.round((180 + 20 * c) * Math.sin(2 * Math.PI * (0.7 + 0.45 * c) * n / 500)) + ((n * 7 + c * 3) % 3)`;
+    await p.eval(`{ const good = ${good}; __usb.exact = (c, n) => c === 1 ? Math.min(4095, 3600 + Math.round(900 * Math.sin(n / 60))) : c === 2 ? 1500 : c === 4 ? good(3, n) + 5 : good(c, n); }`);
+    await nav(p, 'Hardware Centre');
+    await hwTab(p, 'Connection check');
+    await hwConnect(p);
+    await hwStep(p, 'packets', 'passed');
+    await hwState(p, 'quality');
+    await hwTab(p, 'Signal quality');
+    await p.until(`document.querySelector('[data-testid=hw-verdict]').dataset.verdict === 'fault'`);
+    const grade = (input: number, check: string) => p.eval<string>(`document.querySelectorAll('[data-testid=hw-matrix] tbody tr')[${input}].querySelector('[data-label="${check}"]').dataset.grade`);
+    assert.equal(await grade(1, 'Clipping'), 'bad');
+    assert.equal(await grade(2, 'Flatline'), 'bad');
+    assert.equal(await grade(0, 'Clipping'), 'ok');
+    assert.equal(await grade(0, 'Flatline'), 'ok');
+    const findings = await p.eval<string>(`document.querySelector('[data-testid=hw-findings]').innerText`);
+    assert.match(findings, /Clipping\s*CH2/);
+    assert.match(findings, /Flatline\s*CH3[\s\S]*not connected/);
+    assert.match(findings, /Channel variation[\s\S]*CH4 and CH5/);
+    assert.equal(await p.eval(`document.querySelector('[data-testid=hw-chain] li:last-child').dataset.state`), 'failed');
+    assert.doesNotMatch(await p.eval<string>(`document.body.innerText`), /Good signal/);
+    // The same warnings stand in the Signal Visualizer, beside the names of the inputs.
+    await nav(p, 'Signal Visualizer');
+    await p.until(`document.querySelectorAll('[data-testid=signal-health] .nb-alarm').length === 2`);
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-testid=signal-health] tbody tr')].map((r) => r.querySelector('.nb-alarm')?.innerText ?? '')`), ['', 'Clipped', 'Flat', '', '', '']);
+    await p.eval(`void (__usb.exact = ${good})`);
+    await nav(p, 'Hardware Centre');
+    await p.until(`![...document.querySelectorAll('[data-testid=hw-matrix] [data-grade=bad]')].length`, 15000);
+    await hwTab(p, 'USB diagnostics');
+    const log = await p.eval<string>(`document.querySelector('[data-testid=hw-log]').innerText`);
+    assert.match(log, /Signal\s+CH3: Flatline/);
+  }, { before: USB_STUB }],
+
+  ['hardware centre: the picture of the board moves only when wanted, and gives its memory back', async (p) => {
+    await nav(p, 'Hardware Centre');
+    await p.until(`document.querySelector('[data-testid=board]')?.dataset['3d'] === 'true'`, 15000);
+    assert.ok((await drawn(p, 600)) > 5);
+    for (let i = 0; i < 3; i++) {
+      await nav(p, 'Settings');
+      await titleIs(p, 'Settings');
+      await nav(p, 'Hardware Centre');
+      await p.until(`document.querySelector('[data-testid=board]')?.dataset['3d'] === 'true'`, 15000);
+    }
+    await nav(p, 'Settings');
+    await titleIs(p, 'Settings');
+    await p.until(`window.__stages.filter((gl) => !gl.isContextLost()).length === 0`);
+    // With less movement a still drawing says the same, and the 3D code is not even loaded.
+    await p.eval(`localStorage.setItem('neurobridge.settings.v1', JSON.stringify({ effects: 'full', motion: 'reduced' }))`);
+    p.requests.length = 0;
+    await p.reload();
+    await nav(p, 'Hardware Centre');
+    await p.until(`document.querySelector('[data-testid=board] .nb-board-still')`);
+    await sleep(600);
+    assert.equal(await p.eval(`document.querySelector('[data-testid=board]').dataset['3d']`), 'false');
+    assert.ok(!p.requests.some((u) => /three|BoardScene/.test(u)));
+    assert.equal(await p.eval(`document.querySelectorAll('[data-testid=board] canvas').length`), 0);
+  }, { before: STAGE_WATCH + settingsBefore({ effects: 'full' }) }],
+
+  ['processing lab: the picture of the steps follows the real order and the real settings', async (p) => {
+    await nav(p, 'Processing Lab');
+    await p.until(`document.querySelectorAll('[data-stage]').length === 7`);
+    const stages = () => p.eval<Array<[string, boolean, string]>>(`[...document.querySelectorAll('[data-stage]')].map((e) => [e.dataset.stage, e.dataset.off === undefined, [...e.querySelectorAll('path')].map((x) => x.getAttribute('d')).join()])`);
+    const before = await stages();
+    assert.deepEqual(before.map((s) => s[0]), ['Input', 'Baseline', 'High-pass', 'Notch', 'Low-pass', 'Slope', 'Events']);
+    await p.click('Raw', '#lab-parameters');
+    await p.until(`document.querySelectorAll('[data-stage][data-off]').length === 4`);
+    const raw = await stages();
+    assert.equal(raw[0][2], raw[4][2], 'without filters the output is the input');
+    assert.notEqual(before[0][2], before[4][2], 'with filters it is not');
+  }],
+
+  ['settings: the choice of 3D and light effects is kept, and reset with the display settings', async (p) => {
+    await nav(p, 'Settings');
+    await p.until(`document.querySelector('[role=group][aria-label="3D and light effects"]')`);
+    await p.eval(`[...document.querySelectorAll('[role=group][aria-label="3D and light effects"] button')].find((b) => b.innerText === 'Off').click()`);
+    await p.until(`document.documentElement.dataset.effects === 'off'`);
+    await p.until(`JSON.parse(localStorage.getItem('neurobridge.settings.v1')).effects === 'off'`);
+    await p.reload();
+    assert.equal(await p.eval(`document.documentElement.dataset.effects`), 'off');
+    await advanced(p, 'Accessibility & Display');
+    assert.equal(await p.eval(`document.querySelector('[role=group][aria-label="3D and light effects"] [aria-pressed=true]').innerText`), 'Off');
+  }],
+
+  ['write: a chosen key flies to the message only as a picture', async (p) => {
+    await nav(p, 'Write');
+    await still(p);
+    const r = await p.eval<{ text: string; chip: [string, boolean] | null }>(`(async () => {
+      [...document.querySelectorAll('.nb-key')].find((k) => k.textContent === 'H').click();
+      await new Promise((r) => setTimeout(r, 40));
+      const c = document.querySelector('.nb-chip-fly');
+      return { text: document.querySelector('#message').value, chip: c && [c.getAttribute('aria-hidden'), getComputedStyle(c).pointerEvents === 'none'] };
+    })()`);
+    assert.deepEqual(r, { text: 'H', chip: ['true', true] }, 'the letter is there before its picture');
+    await sleep(600);
+    assert.equal(await p.eval(`document.querySelectorAll('.nb-chip-fly').length`), 0);
+  }],
+
+  ['control centre: signal, decision and reason agree, and the decision is that of the recognition', async (p) => {
+    await nav(p, 'EOG Control Centre');
+    await p.until(`document.querySelector('[data-testid=movement-timeline]')`);
+    await says(p, 'No person and no electrode is involved');
+    assert.deepEqual(await p.eval(`[...new Set([...document.querySelectorAll('main .nb-scope')].map((e) => e.dataset.source))]`), ['SIMULATED']);
+    await eyes(p, 'Look left');
+    await p.until(`document.querySelector('[data-testid=recognition-state]').innerText === 'Watching a movement'`);
+    await p.until(`document.querySelector('[data-testid=recognition-panel]').innerText.includes('Look left')`);
+    const panel = await p.eval<string>(`document.querySelector('[data-testid=recognition-panel]').innerText`);
+    assert.match(panel, /LEFT/);
+    assert.match(panel, /Used\./);
+    const shown = /(\d+) %/.exec(panel)![1];
+    assert.match(await p.eval(`document.querySelector('[data-testid=movement-detail]').innerText`), new RegExp(`Confidence\\s*${shown} %`), 'the same number in both places');
+    // Switched off, the movement is still listed, with the reason.
+    await p.eval(`document.querySelector('header [role=switch], .nb-header input[type=checkbox]').click()`);
+    await eyes(p, 'Look right');
+    await p.until(`document.querySelectorAll('[data-testid=movement-list] button').length === 2`);
+    const detail = await p.eval<string>(`document.querySelector('[data-testid=movement-detail]').innerText`);
+    assert.match(detail, /Look right\s+RIGHT\s+· not used/);
+    assert.match(detail, /Eye control is switched off\./);
+    // The older one can be looked at again, and is not replaced by what comes next.
+    await p.click('Look left', '[data-testid=movement-list]').catch(() => p.eval(`[...document.querySelectorAll('[data-testid=movement-list] button')].at(-1).click()`));
+    await p.until(`/Look left[\\s\\S]*· used/.test(document.querySelector('[data-testid=movement-detail]').innerText)`);
+    await eyes(p, 'Look right');
+    await p.until(`document.querySelectorAll('[data-testid=movement-list] button').length === 3`);
+    assert.match(await p.eval(`document.querySelector('[data-testid=movement-detail]').innerText`), /Look left/);
+    await p.click('Follow the newest', 'main');
+    await p.until(`document.querySelector('[data-testid=movement-detail]').innerText.includes('Look right')`);
+    await p.until(`document.querySelector('[data-testid=simulator-score]')?.innerText.includes('3 movements were asked for, 1 were used as meant')`);
+  }],
+
+  ['control centre: a marked moment is in the signal and in the recording, and the table holds every movement', async (p) => {
+    await nav(p, 'EOG Control Centre');
+    await p.until(`document.querySelector('[data-testid=movement-timeline]')`);
+    await still(p);
+    await p.click('Record signal', 'header');
+    await p.until(`/Recording\\s*00:0[1-9]/.test(document.querySelector('[data-testid=control-state]').innerText)`);
+    await p.eval(`document.querySelector('main form input').focus()`);
+    await p.type('light on');
+    // The page glides to the field that has the focus. On a busy computer that still goes on, and a click measured meanwhile lands beside its button.
+    await still(p);
+    await p.click('Mark this moment', 'main');
+    await p.until(`document.querySelector('[aria-label="Marked moments"]')?.innerText.includes('light on')`);
+    await eyes(p, 'Blink');
+    await p.until(`document.querySelectorAll('[data-testid=movement-list] button').length === 1`);
+    await p.eval(`document.querySelector('main [aria-label="Download the movements as a table"]').click()`);
+    await p.until('__files.length === 1');
+    assert.match((await p.eval<string[]>('__files'))[0], /^start_ms,.*\n[\d.]+,[\d.]+,blink,1,/);
+    await sleep(1200); // a movement in the last second of a recording is not counted, its decision could still be open
+    await p.click('Stop', 'header');
+    await titleIs(p, 'Recordings');
+    await nav(p, 'Session Analytics');
+    await p.eval(`(() => { const e = document.querySelectorAll('main select')[0]; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, [...e.options].at(-1).value); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await says(p, '“light on” at');
+    await p.until(`/Blink BLINK\\s+1\\s+0\\s+1/.test(document.querySelector('[data-testid=session-movements]').innerText)`);
+    await p.until(`/Blink\\s+1\\s+1\\s+0\\s+0\\s+100 %\\s+100 %/.test(document.querySelector('[data-testid=score-then]').innerText)`);
+    assert.match(await p.eval(`document.querySelector('[data-testid=score-then]').innerText`), /too short[\s\S]*very uncertain/);
+    assert.ok(await p.eval(`document.querySelector('[data-testid=session]').dataset.origin === 'SIMULATED'`));
+    await p.click('Report', 'main');
+    await p.until('__files.length === 2');
+    const report = JSON.parse((await p.eval<string[]>('__files'))[1]);
+    assert.equal(report.origin, 'SIMULATED');
+    assert.equal(report.movements_at_the_time.blink.used, 1);
+  }, { before: DOWNLOADS }],
+
+  ['control centre: both channels in one field, one alone, and a stopped picture that stays while the source goes on', async (p) => {
+    await nav(p, 'EOG Control Centre');
+    await p.until(`document.querySelectorAll('main .nb-scope').length === 2`);
+    await p.click('Filtered', 'main');
+    await p.until(`document.querySelectorAll('main .nb-scope').length === 1`);
+    await p.until(`__said('scope-filtered', 'CH1') && __said('scope-filtered', 'CH2')`);
+    await p.click('Together', 'main');
+    await p.until(`[...document.querySelectorAll('main button')].find((b) => b.innerText === 'Together').getAttribute('aria-pressed') === 'true'`);
+    await p.eval(`[...document.querySelectorAll('[aria-label="Channels on show"] input')][1].click()`);
+    await sleep(1300);
+    assert.ok(await p.eval(`__said('scope-filtered', 'CH1') && !__said('scope-filtered', 'CH2')`), 'only the first channel is drawn');
+    await p.click('Pause picture', 'main');
+    const samples = `Number(document.querySelector('[data-testid=control-samples]').innerText.replace(/,/g, ''))`;
+    const before = await p.eval<number>(samples);
+    const look = `document.querySelector('[data-testid=scope-filtered]').toDataURL()`;
+    await sleep(400);
+    const picture = await p.eval<string>(look);
+    await p.until(`${samples} > ${before + 250}`);
+    assert.ok((await p.eval<string>(look)) === picture, 'the stopped picture does not move');
+  }, { before: CANVAS_WORDS }],
+
+  ['control centre: missing samples and a pulled cable are said, and electrodes are never claimed (artificial device)', async (p) => {
+    await usbLive(p);
+    await nav(p, 'EOG Control Centre');
+    const state = `document.querySelector('[data-testid=control-state]').innerText`;
+    await p.until(`/Connection\\s+Open, data arrives/.test(${state})`);
+    assert.match(await p.eval(`document.querySelector('[data-testid=electrode-words]').innerText`), /Whether electrodes touch the skin is not measured/);
+    assert.ok(!/µV/.test(await p.eval<string>(`document.querySelector('main').innerText`)), 'counts without a calibration stay counts');
+    await p.until(`${state}.includes('Rate, measured')`);
+    await p.eval('__usb.skip = 2');
+    await p.until(`/Missing\\s+20(\\D|$)/.test(${state})`);
+    assert.equal(await p.eval(`document.querySelector('[data-testid=simulator-score]')`), null, 'no score for a device');
+    await nav(p, 'Session Analytics');
+    await p.until(`document.querySelector('[data-testid=score-none]')?.innerText.includes('Not measured')`);
+    await p.until(`/Missing\\s+20(\\D|$)/.test(document.querySelector('[data-testid=session-facts]').innerText)`);
+    await nav(p, 'EOG Control Centre');
+    await p.eval('__pull()');
+    await p.until(`!/Open, data arrives/.test(${state})`);
+  }, { before: USB_STUB }],
+
+  ['session analytics: two recordings side by side, and eye control goes on while it calculates', async (p) => {
+    await nav(p, 'Session Analytics');
+    await p.until(`document.querySelector('[data-testid=session]')`);
+    for (const move of ['Look left', 'Look right'] as const) {
+      await p.click('Record signal', 'header');
+      await sleep(600);
+      await eyes(p, move);
+      await sleep(1800);
+      await p.click('Stop', 'header');
+      await titleIs(p, 'Recordings');
+    }
+    await nav(p, 'Session Analytics');
+    const options = await p.eval<string[]>(`[...document.querySelectorAll('main select')[0].options].map((o) => o.value)`);
+    assert.equal(options.length, 3);
+    await choose(p, 'Session', options[1]);
+    await p.until(`document.querySelector('[data-testid=score-again]')`);
+    await choose(p, 'Compare with', options[2]);
+    await p.until(`document.querySelector('[data-testid=comparison]')`);
+    const table = await p.eval<string>(`document.querySelector('[data-testid=comparison]').innerText`);
+    assert.match(table, /Used as meant\s+1 of 1\s+1 of 1/);
+    assert.match(table, /Missing samples\s+0\s+0/);
+    await p.until(`document.querySelector('[data-testid=second-trend]')`);
+  }],
+
+  ['calibration: its state is never better than what was measured', async (p) => {
+    const state = (id: string, ms?: number) => p.until(`document.querySelector('[data-testid=calibration-state]')?.dataset.state === '${id}'`, ms);
+    await nav(p, 'Calibration');
+    await state('none');
+    await p.click('Start all six steps', 'main');
+    await state('running');
+    await p.click('Stop', 'main');
+    await state('none');
+    await p.click('Start all six steps', 'main');
+    await p.until(`[...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Save and use')`, 30000);
+    await state('none'); // measured, but not in use yet
+    await p.click('Save and use', 'main');
+    await state('complete');
+    // Made on the simulator, it does not belong to a device.
+    await usbLive(p);
+    await nav(p, 'Calibration');
+    await state('invalid');
+    await p.until(`/Horizontal\\s+Changing/.test(document.querySelector('[data-testid=before-calibration]').innerText)`);
+  }, { before: USB_STUB }],
+
+  ['phrases: a sentence is found, asked for and spoken by eye only', async (p) => {
+    const board = (group: string) => p.until(`document.querySelector('[data-testid=phrase-board]')?.dataset.group === '${group}'`);
+    const marked = (tile: string) => p.until(`document.querySelector('main [aria-current=true][data-tile]')?.dataset.tile === '${tile}'`);
+    await nav(p, 'Read');
+    await eyes(p, 'Look left');
+    await board('');
+    await eyes(p, 'Look right');
+    await marked('groups:answers');
+    await eyes(p, 'Blink');
+    await board('answers');
+    await marked('answers:YES');
+    await eyes(p, 'Look right');
+    await marked('answers:NO');
+    await eyes(p, 'Blink');
+    await p.until(`document.querySelector('dialog[open]')?.innerText.includes('“No.”')`);
+    assert.deepEqual(await spoken(p), [], 'nothing before the answer');
+    await eyes(p, 'Look left');
+    await p.until(`!document.querySelector('dialog[open]')`);
+    assert.deepEqual(await spoken(p), [], 'looking left cancels');
+    await marked('answers:NO');
+    await eyes(p, 'Blink');
+    await p.until(`document.querySelector('dialog[open]')`);
+    await eyes(p, 'Double blink');
+    await p.until(`__spoken.length === 1`);
+    assert.deepEqual(await spoken(p), ['No.']);
+    await says(p, 'Spoken at');
+    assert.deepEqual(await stored(p, 'phraseUsage'), { NO: 1 });
+    await eyes(p, 'Double blink');
+    await board('');
+    await says(p, 'Often used');
+    await eyes(p, 'Double blink');
+    await titleIs(p, 'Dashboard');
+  }],
+
+  ['phrases: with one movement only, the highlight goes on by itself, and the board opens again next time', async (p) => {
+    await nav(p, 'Read');
+    await p.click('Phrases', 'main');
+    await p.reload();
+    await nav(p, 'Read');
+    await p.until(`document.querySelector('[data-testid=phrase-board]')`);
+    await eyes(p, 'Blink');
+    const on = (tile: string) => `document.querySelector('main [aria-current=true][data-tile]')?.dataset.tile === '${tile}'`;
+    await p.until(on('groups:answers'));
+    await p.until(on('groups:essentials'));
+    await p.until(on('groups:social'), 20000);
+    await eyesAfter(p, 'Blink', 100, on('groups:texts'));
+    await p.until(`document.querySelector('[data-testid=read-position]')`, 12000);
+    assert.deepEqual(await spoken(p), []);
+  }, { before: settingsBefore({ scanIntervalMs: 2000 }) }],
+
+  ['phrases: a click speaks at once, and a voice that fails is not called spoken', async (p) => {
+    await nav(p, 'Read');
+    await p.click('Phrases', 'main');
+    await p.eval(`document.querySelector('[data-tile="groups:feelings"]').click()`);
+    await p.until(`document.querySelector('[data-tile="feelings:I AM TIRED"]')`);
+    await p.eval(`window.__speechFails = true; document.querySelector('[data-tile="feelings:I AM TIRED"]').click()`);
+    await p.until(`document.querySelector('main [role=alert]')`);
+    assert.deepEqual(await spoken(p), ['I am tired.']);
+    await says(p, 'Not spoken at');
+    assert.ok(!(await p.eval<string>(`document.querySelector('main').innerText`)).includes('Spoken at'));
+    await p.eval('window.__speechFails = false');
+    await p.click('Say again', 'main');
+    await says(p, 'Spoken at');
+  }],
 );
+
+/** The entry marked as the open one, and what is really open: heading, section, tab or board. */
+const placeShown = (p: Page) => p.eval<{ marked: string[]; at: string }>(`({
+  marked: [...document.querySelectorAll('aside nav [aria-current=page]')].map((e) => e.querySelector('span').innerText),
+  at: [document.querySelector('h1').innerText, document.querySelector('main h2')?.innerText, document.querySelector('main [data-section]')?.getAttribute('aria-label'), document.querySelector('[data-testid=recognition]')?.dataset.tab, !!document.querySelector('[data-testid=phrase-board]')].join(' | '),
+})`);
+const controlK = async (p: Page) => {
+  for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 2 });
+  await p.until(`document.activeElement?.id === 'finder'`);
+};
+/** Answers of the search, in their order. */
+const answers = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll('[data-testid=finder-list] [data-answer] .font-semibold')].map((e) => e.innerText)`);
+const noDialog = (p: Page) => p.until(`!document.querySelector('dialog[open]')`);
+const statusIs = (p: Page, text: string) => p.until(`[...document.querySelectorAll('main [role=status]')].some((e) => e.innerText === ${JSON.stringify(text)})`);
+/** Puts words into the field that has this selector, in place of what is there. */
+const fill = async (p: Page, selector: string, text: string) => {
+  await p.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select(); })()`);
+  await p.type(text);
+  await p.until(`document.querySelector(${JSON.stringify(selector)}).value === ${JSON.stringify(text)}`);
+};
+
+tests.push(
+  ['navigation: every entry opens a place of its own and marks itself', async (p) => {
+    await p.eval(`document.querySelectorAll('aside .nb-nav-more[aria-expanded=false]').forEach((b) => b.click())`);
+    await p.until(`!document.querySelector('aside .nb-nav-more[aria-expanded=false]')`);
+    const names = await p.eval<string[]>(`[...document.querySelectorAll('aside nav li button')].map((b) => b.querySelector('span').innerText)`);
+    assert.ok(names.length > 30, `${names.length} entries`);
+    assert.equal(new Set(names).size, names.length, 'every name is there once');
+    const seen = new Map<string, string>();
+    for (const name of names) {
+      await p.click(name, 'aside nav');
+      await p.until(`document.querySelector('aside nav [aria-current=page] span')?.innerText === ${JSON.stringify(name)} && document.querySelector('main h2')`);
+      const { marked, at } = await placeShown(p);
+      assert.deepEqual(marked, [name]);
+      assert.ok(!seen.has(at), `“${name}” opens the same as “${seen.get(at)}”: ${at}`);
+      seen.set(at, name);
+    }
+  }],
+
+  ['navigation: Ctrl K finds a setting by a word for it, with the keyboard alone', async (p) => {
+    await controlK(p);
+    await p.type('contrast');
+    await p.until(`document.querySelectorAll('[data-testid=finder-list] [data-answer]').length === 1`);
+    assert.deepEqual(await answers(p), ['Accessibility & Display']);
+    await p.press('Enter');
+    await p.until(`document.querySelector('main [data-section]')?.getAttribute('aria-label') === 'Accessibility & Display'`);
+    await noDialog(p);
+
+    // Without a word: where somebody was last. The arrow keys go through the answers and back to the field.
+    await controlK(p);
+    assert.deepEqual(await answers(p), ['Dashboard']);
+    await p.press('ArrowDown');
+    await p.until(`document.activeElement.innerText.includes('Dashboard')`);
+    await p.press('ArrowUp');
+    await p.until(`document.activeElement.id === 'finder'`);
+    await p.type('nonsense');
+    await p.until(`document.querySelector('[data-testid=finder-list]').innerText.includes('Nothing has this name')`);
+    await p.press('Enter');
+    await sleep(200);
+    assert.ok(await p.eval(`!!document.querySelector('dialog[open]')`), 'nothing opens without an answer');
+    // As in every search field: the first Escape empties it, the second one closes.
+    await p.press('Escape');
+    await p.until(`document.querySelector('#finder')?.value === ''`);
+    await p.press('Escape');
+    await noDialog(p);
+    assert.equal(await title(p), 'Advanced Settings');
+
+    // While writing it works too, and the message stays as it is.
+    await nav(p, 'Write');
+    await fill(p, '#message', 'Good mor');
+    await controlK(p);
+    await p.type('signal');
+    await p.until(`document.querySelectorAll('[data-testid=finder-list] [data-answer]').length > 1`);
+    await p.press('ArrowDown');
+    const first = (await answers(p))[0];
+    await p.press('Enter');
+    await titleIs(p, first);
+    await nav(p, 'Write');
+    assert.equal(await message(p), 'Good mor');
+  }],
+
+  ['navigation: favourites, folded groups and what was used last are kept, and a damaged note of them does no harm', async (p) => {
+    const favourites = () => p.eval<string[]>(`[...document.querySelectorAll('[data-testid=nav-favourites] li')].map((e) => e.querySelector('span').innerText)`);
+    const unfolded = (group: string) => p.eval<boolean>(`document.querySelector('aside [data-group=${group}] .nb-nav-fold').getAttribute('aria-expanded') === 'true'`);
+    await nav(p, 'Signal Monitor');
+    await p.click('Favourite: Signal Monitor', 'header');
+    await p.until(`document.querySelector('[data-testid=nav-favourites]')`);
+    assert.deepEqual((await placeShown(p)).marked, ['Signal Monitor'], 'marked once, although it is there twice');
+    await p.click('Show more of Recording & Data', 'aside');
+    await p.until(`document.querySelector('aside [data-group=data]').innerText.includes('Data & Storage')`);
+    await p.click('Signal Lab', 'aside');
+    await p.until(`document.querySelectorAll('aside [data-group=signal] li').length === 0`);
+    assert.equal(await p.eval(`document.querySelector('aside [data-group=signal] .nb-nav-fold').getAttribute('aria-current')`), 'true', 'a folded group says that it holds the open screen');
+
+    await p.reload();
+    await titleIs(p, 'Dashboard');
+    assert.deepEqual(await favourites(), ['Signal Monitor']);
+    assert.deepEqual([await unfolded('signal'), await unfolded('data')], [false, true]);
+    await p.until(`document.querySelector('aside [data-group=data]').innerText.includes('Data & Storage')`);
+    assert.deepEqual(await stored(p, 'navigation'), { folded: ['signal'], more: ['data'], favourites: ['monitor'], recent: ['dashboard', 'monitor'] });
+    await p.click('Signal Monitor', '[data-testid=nav-favourites]');
+    await titleIs(p, 'Signal Monitor');
+
+    await controlK(p);
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-testid=finder-list] h4')].map((e) => e.innerText)`), ['Favourites', 'Used last']);
+    await p.click('Favourite: Signal Monitor', 'dialog');
+    await p.press('Escape');
+    await noDialog(p);
+    assert.deepEqual(await favourites(), []);
+
+    for (const note of ['{"folded":"x","more":[7],"favourites":["nowhere",5,"write","write"],"recent":null}', 'no json', '[]', 'null']) {
+      await p.eval(`localStorage.setItem('neurobridge.navigation.v1', ${JSON.stringify(note)})`);
+      await p.reload();
+      assert.deepEqual(await favourites(), note.startsWith('{') ? ['Write'] : [], note);
+      assert.equal(await unfolded('signal'), true);
+    }
+  }],
+);
+
+tests.push(
+  ['phrase library: everything ready is counted and found, asked for first, and spoken by a double blink', async (p) => {
+    await nav(p, 'Phrase Library');
+    const rows = `[...document.querySelectorAll('[data-testid^=library-] li')]`;
+    const kinds = await p.eval<Array<[string, number]>>(`[...document.querySelectorAll('[aria-label="Kind"] button')].map((b) => [b.innerText.replace(/\\s*\\d+$/, ''), Number(/\\d+$/.exec(b.innerText)[0])])`);
+    assert.deepEqual(kinds.map(([name]) => name), ['All', 'Phrases', 'Messages', 'Requests']);
+    assert.equal(kinds[0][1], kinds[1][1] + kinds[2][1] + kinds[3][1]);
+    const all = kinds[0][1];
+    for (const [name, n] of [...kinds.slice(1), kinds[0]]) {
+      await p.click(`${name} ${n}`, '[aria-label="Kind"]');
+      await statusIs(p, `${n} of ${all}`);
+      assert.equal(await p.eval(`${rows}.length`), n, name);
+    }
+    await fill(p, 'main input[type=search]', 'water');
+    await p.until(`${rows}.length > 0 && ${rows}.length < ${all}`);
+    const found = await p.eval<string[]>(`${rows}.map((e) => (e.innerText + ' ' + e.closest('.nb-card').querySelector('h4')?.innerText).toLowerCase())`);
+    assert.ok(found.every((t) => t.includes('water')), found.join('\n'));
+    await statusIs(p, `${found.length} of ${all}`);
+    await fill(p, 'main input[type=search]', 'zzz');
+    await says(p, 'No sentence matches');
+    await fill(p, 'main input[type=search]', 'yes');
+
+    await p.click('Say: Yes.', 'main');
+    await p.until(`document.querySelector('dialog[open]')?.innerText.includes('“Yes.”')`);
+    await eyes(p, 'Look left');
+    await noDialog(p);
+    assert.deepEqual(await spoken(p), [], 'looking left cancels');
+    await p.click('Say: Yes.', 'main');
+    await eyes(p, 'Double blink');
+    await noDialog(p);
+    await p.until('__spoken.length === 1');
+    assert.deepEqual(await spoken(p), ['Yes.']);
+    await says(p, 'Spoken at');
+    await says(p, 'Used 1 time');
+    assert.equal(await title(p), 'Phrase Library', 'the double blink answered the question and did nothing else');
+    const [entry] = await stored<Array<{ type: string; summary: string; dataSource: string }>>(p, 'sessions');
+    assert.deepEqual([entry.type, entry.summary, entry.dataSource], ['read', '“Yes.”', 'simulated']);
+    assert.deepEqual(await stored(p, 'phraseUsage'), { YES: 1 });
+
+    // Without a question the same movement means what it means everywhere.
+    await eyes(p, 'Double blink');
+    await titleIs(p, 'Dashboard');
+  }],
+
+  ['phrase library: a sentence goes into the message unspoken, and an own request is kept and deleted in both places', async (p) => {
+    await nav(p, 'Phrase Library');
+    await p.click('Put into the message: I am tired.', 'main');
+    await titleIs(p, 'Write');
+    assert.equal((await message(p)).trim(), 'I AM TIRED');
+    assert.deepEqual(await spoken(p), []);
+
+    await nav(p, 'Phrase Library');
+    await p.click('Add a request', 'main');
+    await p.until(`document.querySelector('main form select')`);
+    await still(p);
+    await p.click('Save request', 'main');
+    await says(p, 'Fill in both the button text and the message.');
+    await p.eval(`document.querySelectorAll('main form input')[0].focus()`);
+    await p.type('Open window');
+    await p.eval(`document.querySelectorAll('main form input')[1].focus()`);
+    await p.type('Please open the window.');
+    await still(p);
+    await p.click('Save request', 'main');
+    await p.until(`document.querySelector('[data-testid=library-request]').innerText.includes('Open window')`);
+    await nav(p, 'Help');
+    await says(p, 'Open window');
+
+    await nav(p, 'Phrase Library');
+    await still(p);
+    // Only what somebody added can be deleted, and only after a question.
+    const removable = `[...document.querySelectorAll('[data-testid=library-request] [aria-label^="Delete: "]')].map((b) => b.getAttribute('aria-label'))`;
+    assert.deepEqual(await p.eval(removable), ['Delete: Open window']);
+    await p.click('Delete: Open window', 'main');
+    await p.click('Cancel', 'dialog');
+    await noDialog(p);
+    assert.deepEqual(await p.eval(removable), ['Delete: Open window']);
+    await p.click('Delete: Open window', 'main');
+    await p.click('Delete', 'dialog');
+    await noDialog(p);
+    assert.deepEqual(await p.eval(removable), []);
+    await nav(p, 'Help');
+    await p.until(`document.querySelector('main h2')`);
+    assert.ok(!(await p.eval<string>(`document.querySelector('main').innerText`)).includes('Open window'));
+  }],
+
+  ['phrase library: with questions switched off a phrase is spoken at once, a request for help still asks', async (p) => {
+    await nav(p, 'Phrase Library');
+    await still(p);
+    await p.click('Say: No.', 'main');
+    await p.until('__spoken.length === 1');
+    assert.equal(await p.eval(`document.querySelector('dialog[open]')`), null);
+    await p.click('Say: I would like a glass of water please.', 'main');
+    await p.until(`document.querySelector('dialog[open]')?.innerText.includes('glass of water')`);
+    assert.deepEqual(await spoken(p), ['No.']);
+    await p.click('Speak now', 'dialog');
+    await p.until('__spoken.length === 2');
+    const [entry] = await stored<Array<{ type: string; title: string; dataSource: string }>>(p, 'sessions');
+    assert.deepEqual([entry.type, entry.title, entry.dataSource], ['help', 'Help: Need Water', 'manual']);
+  }, { before: settingsBefore({ confirmMode: 'off' }) }],
+
+  ['recordings: made, marked and looked into in one place, with the numbers of the file itself', async (p) => {
+    await nav(p, 'Recordings');
+    await says(p, 'Nothing to look into yet');
+    await says(p, 'holds no human eye signal');
+    await still(p);
+    await p.click('Start recording', 'main');
+    await p.until(`document.querySelector('[data-testid=studio-state]').dataset.recording === ''`);
+    await p.eval(`document.querySelector('main form input').focus()`);
+    await p.type('light on');
+    await still(p);
+    await p.click('Mark this moment', 'main');
+    await eyes(p, 'Look left');
+    await sleep(1500);
+    await p.click('Stop and keep', 'main');
+    await p.until(`document.querySelector('[data-testid=inspector]')?.dataset.origin === 'SIMULATED'`);
+    assert.equal(await title(p), 'Recordings', 'whoever records here stays here');
+    await says(p, 'The samples are complete and in order.');
+
+    await p.eval(`document.querySelector('main [aria-label$=" as JSON"]').click()`);
+    await p.until('__files.length === 1');
+    const file = JSON.parse((await p.eval<string[]>('__files'))[0]) as { origin: string; sampleRateHz: number; frames: Array<{ timeMs: number; rawH: number; rawV: number; h: number; v: number }>; markers: Array<{ timeMs: number; label: string }> };
+    const facts = await p.eval<string>(`document.querySelector('[data-testid=inspector] dl').innerText.replace(/\\s+/g, ' ')`);
+    assert.equal(file.origin, 'SIMULATED');
+    assert.match(facts, new RegExp(`Samples ${file.frames.length.toLocaleString('en-US')} Rate ${file.sampleRateHz} Hz Unit µV`));
+    assert.match(facts, new RegExp(`Marks ${file.markers.length}$`));
+    assert.match(facts, /^Origin from the simulator /);
+
+    const table = () => p.eval<string[][]>(`[...document.querySelectorAll('[data-testid=sample-table] tbody tr')].map((r) => [...r.cells].map((c) => c.innerText))`);
+    const first = file.frames[0].timeMs;
+    const row = (f: (typeof file.frames)[number]) => [((f.timeMs - first) / 1000).toFixed(3), ...[f.rawH, f.rawV, f.h, f.v].map((v) => v.toFixed(2))];
+    assert.deepEqual(await table(), file.frames.slice(0, 12).map(row));
+    const marks = await p.eval<string>(`document.querySelector('[data-testid=marks]').innerText`);
+    assert.match(marks, /light on\s+Note of a person/);
+    assert.match(marks, /Look left\s+Simulator was asked for it/);
+    assert.match(marks, /Look left\s+Used/);
+
+    // A mark leads to its samples.
+    await p.click('light on', '[data-testid=marks]');
+    const at = file.markers.find((m) => m.label === 'note: light on')!.timeMs;
+    const from = Math.min(file.frames.findIndex((f) => f.timeMs >= at), file.frames.length - 12);
+    await p.until(`document.querySelector('[data-testid=sample-table] td').innerText === '${row(file.frames[from])[0]}'`);
+    assert.deepEqual(await table(), file.frames.slice(from, from + 12).map(row));
+
+    // The line runs over the extremes of the file, without a gap.
+    for (const [i, c] of (['h', 'v'] as const).entries()) {
+      const values = file.frames.map((f) => f[c]);
+      const said = await p.eval<string>(`document.querySelectorAll('[data-testid=whole-recording] svg')[${i}].getAttribute('aria-label')`);
+      assert.ok(said.includes(`from ${Math.min(...values).toFixed(1)} to ${Math.max(...values).toFixed(1)} µV`), said);
+      assert.equal(await p.eval(`document.querySelectorAll('[data-testid=whole-recording] path')[${i}].getAttribute('d').split('M').length - 1`), 1);
+    }
+    await p.click('Measure its quality', 'main');
+    await titleIs(p, 'Session Analytics');
+  }, { before: DOWNLOADS }],
+
+  ['recordings: after ten minutes the recording ends and is kept, and whoever is writing is not taken away (artificial device)', async (p) => {
+    await usbLive(p);
+    await p.click('Record signal', 'header');
+    await nav(p, 'Write');
+    await fill(p, '#message', 'Good mor');
+    await p.eval('__usb.burst = 30000'); // ten minutes at 500 samples a second
+    await p.until(`document.body.innerText.includes('reached its limit of 10 minutes')`, 40000);
+    assert.deepEqual([await title(p), await message(p)], ['Write', 'Good mor']);
+    assert.match(await p.text('header'), /Record signal/, 'it does not run on');
+    await nav(p, 'Recordings');
+    await p.until(`document.querySelector('[data-testid=inspector]')`, 20000);
+    assert.match(await p.eval(`document.querySelector('[data-testid=inspector] dl').innerText.replace(/\\s+/g, ' ')`), /Length 10:00 Samples 300,0\d\d Rate 500 Hz/);
+    await says(p, 'The samples are complete and in order.');
+  }, { before: USB_STUB }],
+
+  ['recordings: while the stored ones are being read, nothing says that there are none', async (p) => {
+    await record(p, 400);
+    await statesAre(p, /Kept in this browser/);
+    const none = () => p.eval<boolean>(`/No recordings|Nothing to look into yet/.test(document.querySelector('main').innerText)`);
+    await p.eval(`sessionStorage.setItem('slow', 'yes')`);
+    await p.reload();
+    assert.deepEqual([await title(p), await none()], ['Dashboard', false]);
+    await p.until(`document.querySelectorAll('main [data-testid=recordings-loading]').length === 1`);
+    await nav(p, 'Recordings');
+    await p.until(`document.querySelectorAll('main [data-testid=recordings-loading]').length === 2`);
+    assert.equal(await none(), false);
+    await p.until(`document.querySelector('[data-testid=inspector]')`);
+    assert.equal(await p.eval(`document.querySelectorAll('main [data-testid=recordings-loading]').length`), 0);
+  }, { before: `{ const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (...a) { const r = open.apply(this, a); if (sessionStorage.getItem('slow')) Object.defineProperty(r, 'onsuccess', { set(f) { r.addEventListener('success', () => setTimeout(() => f.call(r), 4000)); } }); return r; }; }` }],
+
+  ['recordings: where samples are missing the line stops, and it is said how many', async (p) => {
+    const file = path.join(work, 'with-a-hole.csv');
+    writeFileSync(file, 'Counter,Channel1,Channel2\n' + Array.from({ length: 700 }, (_, i) => i).filter((i) => i < 300 || i >= 305).map((i) => `${i % 256},${1000 + i},${3000 - i}`).join('\n'));
+    await nav(p, 'Recordings');
+    await still(p);
+    await p.setFile('main input[aria-label="Choose a recording"]', file);
+    await p.until(`document.querySelector('form[aria-label="Missing information of the file"]')`);
+    await p.type('500');
+    await p.click('Open with this', 'main');
+    await p.until(`document.querySelector('[data-testid=inspector]')?.dataset.origin === 'UNKNOWN'`);
+    await says(p, 'Samples are missing.');
+    await says(p, '5 missing by their times, in 1 place.');
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-testid=whole-recording] path')].map((e) => e.getAttribute('d').split('M').length - 1)`), [2, 2], 'one line before the hole and one after it');
+    // 300 samples at 500 Hz end at 0.598 s, the next one is at 0.610 s.
+    await p.eval(`(() => { const e = document.querySelector('[data-testid=inspector] input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '590'); e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await p.until(`document.querySelector('[data-testid=sample-table] td').innerText === '0.590'`);
+    assert.deepEqual(await p.eval(`[...document.querySelectorAll('[data-testid=sample-table] tbody tr')].slice(3, 6).map((r) => [...r.cells].slice(0, 3).map((c) => c.innerText))`), [['0.596', '1298.00', '2702.00'], ['0.598', '1299.00', '2701.00'], ['0.610', '1305.00', '2695.00']]);
+  }],
+);
+
+/** Every kind of movement with what is counted for it. */
+const countsShown = (p: Page) => p.eval<Record<string, string>>(`Object.fromEntries([...document.querySelectorAll('[data-testid=recognition-counts] li')].map((e) => [e.firstElementChild.innerText, e.lastElementChild.innerText]))`);
+const countIs = (p: Page, kind: string, words: string) => p.until(`[...document.querySelectorAll('[data-testid=recognition-counts] li')].some((e) => e.firstElementChild.innerText === '${kind}' && e.lastElementChild.innerText === '${words}')`);
+const openPart = async (p: Page, name: 'Overview' | 'Confidence' | 'Errors & evaluation' | 'Method & model', tab: string) => {
+  await p.click(name, '[aria-label="Part"]');
+  await p.until(`document.querySelector('[data-testid=recognition]')?.dataset.tab === '${tab}'`);
+};
+
+tests.push(
+  ['recognition: counts, confidence and errors are those of the same four movements', async (p) => {
+    await nav(p, 'Recognition');
+    await says(p, 'There is no trained AI model in NeuroBridge.');
+    await says(p, 'every number here describes the simulator and no person');
+    assert.ok(Object.values(await countsShown(p)).every((v) => v === '0 used, 0 not'));
+    await openPart(p, 'Errors & evaluation', 'evaluation');
+    await says(p, 'Nothing to count yet');
+    await openPart(p, 'Overview', 'overview');
+    await eyes(p, 'Look left');
+    await countIs(p, 'Look left', '1 used, 0 not');
+    await eyes(p, 'Look right');
+    await countIs(p, 'Look right', '1 used, 0 not');
+    await eyes(p, 'Blink');
+    await countIs(p, 'Blink', '1 used, 0 not');
+
+    // The bar is as long as the number beside it says.
+    await sleep(700);
+    const bar = await p.eval<{ says: number; is: number }>(`(() => {
+      const panel = document.querySelector('[data-testid=recognition-panel]'), fill = panel.querySelector('.nb-fill');
+      return { says: Number(/(\\d+) %/.exec(panel.innerText)[1]) / 100, is: fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width };
+    })()`);
+    assert.ok(Math.abs(bar.is - bar.says) < 0.02, `a bar of ${bar.is.toFixed(2)} beside ${bar.says}`);
+
+    await p.eval(`document.querySelector('header [role=switch], .nb-header input[type=checkbox]').click()`);
+    await eyes(p, 'Look left');
+    await countIs(p, 'Look left', '1 used, 1 not');
+
+    await openPart(p, 'Confidence', 'confidence');
+    const spread = await p.eval<{ calculated: number; bars: string[] }>(`({ calculated: Number(document.querySelector('[data-testid=confidence-spread]').dataset.calculated), bars: [...document.querySelectorAll('[data-testid=confidence-spread] [role=img]')].map((e) => e.getAttribute('aria-label')) })`);
+    const sum = (word: string) => spread.bars.reduce((n, b) => n + Number(new RegExp(`(\\d+) ${word}`).exec(b)![1]), 0);
+    assert.deepEqual([spread.bars.length, spread.calculated, sum('used'), sum('not used')], [10, 4, 3, 1]);
+
+    await openPart(p, 'Errors & evaluation', 'evaluation');
+    await says(p, 'These numbers say nothing about a person.');
+    await p.until(`document.querySelector('[data-testid=reasons]')?.innerText.includes('Eye control is switched off.')`);
+    await p.until(`document.querySelector('[data-testid=confusion] tbody tr').innerText.replace(/\\s+/g, ' ') === 'Left 1 0 0 0 1'`);
+    const rows = await p.eval<string[]>(`[...document.querySelectorAll('[data-testid=confusion] tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`);
+    assert.deepEqual(rows, ['Left 1 0 0 0 1', 'Right 0 1 0 0 0', 'Blink 0 0 1 0 0', 'Double blink 0 0 0 0 0', 'Nothing 0 0 0 0 –']);
+    // Two were meant and one was given: precision 1, recall 0.5, so F1 is 2/3.
+    assert.equal(await p.eval(`document.querySelector('[data-testid=f1]').innerText.replace(/\\s+/g, ' ')`), 'F1, left 67 % F1, right 100 % F1, blink 100 % F1, double blink no case');
+
+    await openPart(p, 'Method & model', 'method');
+    await says(p, 'None. So there is no version, no training data and no training accuracy to show.');
+    await p.click('Calibrate', 'main');
+    await titleIs(p, 'Calibration');
+  }],
+
+  ['recognition: for a device no error is counted, because nobody knows what was meant (artificial device)', async (p) => {
+    await bluetoothLive(p);
+    await nav(p, 'Recognition');
+    await says(p, 'It is no measured accuracy.');
+    await boardRest(p);
+    await boardMove(p, 500, 0);
+    await p.until(`document.querySelectorAll('[data-testid=movement-list] button').length > 0`);
+    await openPart(p, 'Errors & evaluation', 'evaluation');
+    await p.until(`document.querySelector('[data-testid=evaluation-none]')?.innerText.includes('Not measured')`);
+    assert.deepEqual(await p.eval(`['confusion', 'f1', 'recognition-score'].filter((id) => document.querySelector('[data-testid=' + id + ']'))`), []);
+    await p.click('Open Session Analytics', 'main');
+    await titleIs(p, 'Session Analytics');
+  }, { before: BLUETOOTH_STUB }],
+
+  ['advanced: the overview lists what differs from the standard, and leads there and back', async (p) => {
+    const count = (n: number) => p.until(`document.querySelector('[data-testid=changed-count]')?.innerText.startsWith('${n} of ')`);
+    await nav(p, 'Advanced Settings');
+    await count(0);
+    await says(p, 'Every setting has its standard value.');
+    const standard = await stored<{ scanIntervalMs: number }>(p, 'settings');
+    await advanced(p, 'Timing & Scanning');
+    await set(p, 'Time per row', 2500);
+    await advanced(p, 'Accessibility & Display');
+    await p.click('Large', 'main [aria-label="Text size"]');
+    await p.click('Overview', 'nav[aria-label="Advanced sections"]');
+    await count(2);
+    const list = (await p.eval<string>(`document.querySelector('[data-testid=changed-settings]').innerText`)).replace(/\s+/g, ' ');
+    assert.match(list, new RegExp(`Time per row Timing & Scanning 2\\.5 s Standard: ${(standard.scanIntervalMs / 1000).toFixed(1)} s`.replace('. s', '\\. s')));
+    assert.match(list, /Text size Accessibility & Display Large Standard: Normal/);
+    assert.ok(await p.eval(`[...document.querySelectorAll('main .nb-card-action')].find((b) => b.innerText.startsWith('Timing & Scanning')).innerText.includes('1 changed')`));
+    await p.click('Open the section of Time per row', 'main');
+    await p.until(`document.querySelector('main [data-section]').getAttribute('aria-label') === 'Timing & Scanning'`);
+    await p.click('Overview', 'nav[aria-label="Advanced sections"]');
+    await count(2);
+    await still(p);
+    await p.click('Reset Time per row to standard', 'main');
+    await count(1);
+    assert.equal((await stored<{ scanIntervalMs: number }>(p, 'settings')).scanIntervalMs, standard.scanIntervalMs);
+    await p.click('Reset Text size to standard', 'main');
+    await count(0);
+    assert.deepEqual(await stored(p, 'settings'), standard, 'everything is as it was');
+  }],
+
+  ['dashboard: the newest movement, the setup and the way to every sentence', async (p) => {
+    const movement = () => p.eval<string>(`document.querySelector('[data-testid=dashboard-movement]').innerText`);
+    assert.match(await movement(), /No movement yet/);
+    await eyes(p, 'Look right');
+    await p.until(`document.querySelector('[data-testid=dashboard-movement]').innerText.includes('Look right')`);
+    assert.match(await movement(), /Used\./);
+    assert.match(await p.eval(`document.querySelector('[data-testid=setup]').innerText.replace(/\\s+/g, ' ')`), /Calibration Standard values Scanning step [\d.]+ s Asks before Speaking and clearing Text Normal Voice On, speed 0\.95×/);
+    await p.click('Change', 'main');
+    await p.until(`document.querySelector('main [data-section]')?.getAttribute('aria-label') === 'Accessibility & Display'`);
+    await p.click('Large', 'main [aria-label="Text size"]');
+    await nav(p, 'Dashboard');
+    await p.until(`/Text\\s+Large/.test(document.querySelector('[data-testid=setup]').innerText)`);
+    await p.click('All phrases and messages', 'main');
+    await titleIs(p, 'Phrase Library');
+  }],
+
+  ['themes: the page opens in the chosen colours from the first moment, and light without a choice', async (p) => {
+    const first = () => p.eval<string>('window.__first');
+    assert.equal(await first(), 'light');
+    const opens = async (theme: string, computer: string) => {
+      await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: computer }] });
+      await p.eval(`localStorage.setItem('neurobridge.settings.v1', '${theme}')`);
+      await p.reload();
+      const now = await p.eval<string>(`document.documentElement.classList.contains('dark') ? 'dark' : 'light'`);
+      assert.equal(await first(), now, 'it does not change its colours while it opens');
+      return now;
+    };
+    assert.equal(await opens('{"theme":"dark"}', 'light'), 'dark');
+    assert.equal(await opens('{"theme":"light"}', 'dark'), 'light');
+    assert.equal(await opens('{"theme":"system"}', 'dark'), 'dark');
+    assert.equal(await opens('{"theme":"system"}', 'light'), 'light');
+    assert.equal(await opens('no json', 'dark'), 'light');
+  }, { before: `document.addEventListener('readystatechange', () => { window.__first = document.documentElement.classList.contains('dark') ? 'dark' : 'light'; }, { once: true });` }],
+);
+
+for (const theme of ['light', 'dark'] as const) {
+  tests.push([`accessibility and layout of the new screens with content: ${theme}`, async (p) => {
+    const found: string[] = [];
+    const look = async (name: string, sizes = [[1440, 1000], [1024, 768], [768, 1024], [390, 844], [320, 640]]) => {
+      for (const [w, h] of sizes) {
+        await p.size(w, h);
+        await sleep(300);
+        const { problems } = await p.eval<{ problems: string[] }>(AUDIT);
+        found.push(...problems.map((x) => `${name} ${w}: ${x}`));
+        if (shots) await p.screenshot(path.join(shots, `${theme}-content-${name.replace(/\W/g, '')}-${w}.png`));
+      }
+      await p.size(1440, 1000);
+    };
+    await nav(p, 'Recordings');
+    await still(p);
+    await p.click('Start recording', 'main');
+    for (const move of ['Look left', 'Blink', 'Look right'] as const) await eyes(p, move);
+    await p.eval(`document.querySelector('main form input').focus()`);
+    await p.type('light on');
+    await still(p);
+    await p.click('Mark this moment', 'main');
+    await look('Recordings while recording');
+    await p.click('Stop and keep', 'main');
+    await p.until(`document.querySelector('[data-testid=inspector]')`);
+    await look('Recordings');
+    await nav(p, 'Recognition');
+    for (const [name, tab] of [['Overview', 'overview'], ['Confidence', 'confidence'], ['Errors & evaluation', 'evaluation'], ['Method & model', 'method']] as const) {
+      await openPart(p, name, tab);
+      await look(`Recognition ${name}`);
+    }
+    await nav(p, 'Phrase Library');
+    await p.click('Add a request', 'main');
+    await look('Phrase Library with the form');
+    await p.click('Say: Yes.', 'main');
+    await p.until(`document.querySelector('dialog[open]')`);
+    await look('Question');
+    await p.click('Cancel', 'dialog');
+    await noDialog(p);
+    await advanced(p, 'Accessibility & Display');
+    await p.click('Compact', 'main [aria-label="Spacing"]');
+    await p.click('Overview', 'nav[aria-label="Advanced sections"]');
+    await look('Settings with a change');
+    await p.click('Favourite: Advanced Settings', 'header');
+    await p.eval(`document.querySelectorAll('aside .nb-nav-more[aria-expanded=false]').forEach((b) => b.click())`);
+    await look('Navigation unfolded', [[1440, 1000], [1024, 768]]);
+    await controlK(p);
+    await look('Search');
+    await p.type('signal');
+    await look('Search with answers');
+    assert.deepEqual(found, []);
+  }, { before: settingsBefore({ theme }) }]);
+}
 
 for (const theme of ['light', 'dark'] as const) {
   for (const contrast of ['standard', 'high'] as const) {
@@ -2265,7 +4969,7 @@ for (const theme of ['light', 'dark'] as const) {
       await p.eval(`localStorage.setItem('neurobridge.settings.v1', JSON.stringify(${JSON.stringify({ theme, contrast, textScale: high ? 'xlarge' : 'standard', controlSize: high ? 'large' : 'standard', density: high ? 'comfortable' : 'compact' })}))`);
       await p.reload();
       const found: string[] = [];
-      for (const section of SECTIONS) {
+      for (const section of PAGES) {
         await p.size(1440, 1000);
         await advanced(p, section);
         for (const [w, h] of [[1440, 1000], [1024, 768], [768, 1024], [390, 844]]) {
@@ -2321,6 +5025,8 @@ async function runTest([name, run, options]: Test): Promise<string | null> {
   }
 }
 
+// The tests bring their own artificial Windows. The real one of this computer would answer differently every day.
+process.env.NEUROBRIDGE_USB_HELPER = 'off';
 if (shots) mkdirSync(shots, { recursive: true });
 await build({ root, logLevel: 'error', build: { outDir: path.join(work, 'dist'), emptyOutDir: true } });
 const server = await preview({ root, logLevel: 'error', build: { outDir: path.join(work, 'dist') }, preview: { port: 4173, strictPort: false } });

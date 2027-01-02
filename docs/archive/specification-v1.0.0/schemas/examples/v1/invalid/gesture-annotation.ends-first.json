@@ -1,0 +1,14 @@
+{
+  "expect": "interval",
+  "data": {
+    "id": "ann-0001",
+    "recordingId": "malta-d1-s3-r1",
+    "startMs": 900,
+    "endMs": 100,
+    "label": "left",
+    "labelSource": "prompted",
+    "intentional": true,
+    "certain": true,
+    "annotatorCode": null
+  }
+}

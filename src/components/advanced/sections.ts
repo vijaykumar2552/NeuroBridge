@@ -1,4 +1,4 @@
-import { Accessibility, Activity, AudioWaveform, Cpu, Database, Eye, Info, LucideIcon, MessageSquareText, SlidersHorizontal, Timer } from 'lucide-react';
+import { Accessibility, Activity, AudioWaveform, Cpu, Database, Eye, Info, LayoutGrid, LucideIcon, MessageSquareText, SlidersHorizontal, Timer } from 'lucide-react';
 
 export type AdvancedSection =
   | 'connection'
@@ -11,6 +11,11 @@ export type AdvancedSection =
   | 'accessibility'
   | 'data'
   | 'system';
+/** One of the sections, or the page that leads to them. */
+export type AdvancedPage = AdvancedSection | 'overview';
+
+/** Headings of the list. Each names the section it stands above. */
+export const GROUP_STARTS: Partial<Record<AdvancedSection, string>> = { connection: 'Device', timing: 'Control', communication: 'Person', data: 'App' };
 
 export const SECTIONS: Array<{ id: AdvancedSection; title: string; icon: LucideIcon; text: string }> = [
   { id: 'connection', title: 'Device Connection', icon: Cpu, text: 'Connect an NPG Lite board, see its state, and connect again after an interruption.' },
@@ -24,3 +29,18 @@ export const SECTIONS: Array<{ id: AdvancedSection; title: string; icon: LucideI
   { id: 'data', title: 'Recording & Data', icon: Database, text: 'Replay, export or delete recordings, and see where data is kept.' },
   { id: 'system', title: 'System Information', icon: Info, text: 'What this browser can do, and what has really worked.' },
 ];
+
+export const OVERVIEW: { id: AdvancedPage; title: string; icon: LucideIcon; text: string } = {
+  id: 'overview',
+  title: 'Overview',
+  icon: LayoutGrid,
+  text: 'What is set differently from the standard, and the way to every section.',
+};
+
+/** The sections under their headings. */
+export const SECTION_GROUPS = SECTIONS.reduce<Array<{ heading: string; items: typeof SECTIONS }>>((groups, s) => {
+  const heading = GROUP_STARTS[s.id];
+  if (heading) groups.push({ heading, items: [] });
+  groups[groups.length - 1].items.push(s);
+  return groups;
+}, []);

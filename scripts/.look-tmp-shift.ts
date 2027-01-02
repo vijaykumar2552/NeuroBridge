@@ -1,0 +1,22 @@
+// shift <SP> <port> <w>x<h> : which box in the control centre changes its height while recording starts
+import { preview } from 'vite';
+import { pathToFileURL } from 'node:url';
+const root = process.cwd();
+const { Browser, sleep } = await import(pathToFileURL(root + '/scripts/browser.ts').href);
+const [SP, port, size, dist = 'dist-try'] = process.argv.slice(2);
+process.env.NEUROBRIDGE_USB_HELPER = 'off';
+const server = await preview({ root, logLevel: 'error', build: { outDir: SP + '/' + dist }, preview: { port: Number(port) } });
+const b = await Browser.launch();
+const [width, height] = size.split('x').map(Number);
+const p = await b.page({ width, height });
+await p.goto(server.resolvedUrls!.local[0]); await sleep(500);
+await p.click('EOG Control Centre', 'nav'); await sleep(900);
+await p.eval(`(() => { window.__log = []; const seen = new Map(); const path = (e) => { const s = []; for (let n = e; n && n.tagName !== 'MAIN'; n = n.parentElement) s.unshift(n.tagName.toLowerCase() + (n.dataset.testid ? '#' + n.dataset.testid : '') + '.' + [...n.classList].slice(0, 2).join('.')); return s.slice(-4).join(' > '); };
+const t0 = performance.now(); (function look() { for (const e of document.querySelectorAll('main *, header *')) { if (e.closest('svg')) continue; const h = Math.round(e.getBoundingClientRect().height); const old = seen.get(e); if (old !== undefined && Math.abs(old - h) > 12) window.__log.push([Math.round(performance.now() - t0), old, h, path(e), (e.innerText || '').replace(/\\s+/g, ' ').slice(0, 90)]); seen.set(e, h); } requestAnimationFrame(look); })(); })()`);
+await sleep(500);
+await p.click('Record signal', 'header'); await sleep(2500);
+await p.eval(`document.querySelector('main form input').focus()`); await p.type('light on'); await sleep(3000);
+await p.eval(`[...document.querySelectorAll('[aria-label="Simulate an eye movement"] button')].find((b) => b.innerText.trim() === 'Blink').click()`); await sleep(5000);
+for (const l of await p.eval<unknown[][]>('window.__log.slice(0, 40)')) console.log(JSON.stringify(l));
+console.log('scroll', await p.eval('scrollY'));
+await b.close(); server.httpServer.close(); process.exit(0);

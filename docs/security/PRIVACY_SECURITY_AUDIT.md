@@ -1,6 +1,6 @@
 # Privacy and security audit
 
-2026-12-24, storage of recordings updated on 2026-12-27. Own review of the source, supported by browser tests. No outside penetration test was made.
+2026-12-24, storage of recordings updated on 2026-12-27, list of stored values on 2027-01-02. Own review of the source, supported by browser tests. No outside penetration test was made.
 
 ## Findings
 
@@ -18,11 +18,11 @@
 | 10 | Secrets | No real key found. `.env.example` holds placeholders of the original template | Harmless; may be removed |
 | 11 | Dependencies | `npm audit`: 0 known vulnerabilities on 2026-12-24 and 2026-12-27. Registry signatures were checked with `npm audit signatures`, without findings. `package-lock.json` fixes versions and hashes | Fixed; repeat the audit regularly |
 | 12 | Unused packages | `@google/genai`, `express`, `dotenv`, `@types/express` and `autoprefixer` removed; 130 fewer packages installed | Fixed |
-| 13 | Security headers | None, because no hosting is defined. Use HTTPS and a Content Security Policy when publishing | Open |
+| 13 | Security headers | None, because no hosting is defined. Use HTTPS and a Content Security Policy when publishing. `index.html` holds one short script that sets the colours before the first picture; the policy must allow it by its hash | Open |
 
 ## What is stored
 
-Eleven `localStorage` entries starting with `neurobridge.`: settings, active calibration, calibration profiles, history, help phrases, saved messages, phrase use, learned words, draft, channel map, last successful device connection (time, name, type). "Delete all my data" removes all of them and all recordings, which is tested. Opened texts, diagnostics and the connection log are only in memory. An exported diagnostic report contains the device name and the browser identification.
+Fourteen `localStorage` entries starting with `neurobridge.`: settings, active calibration, calibration profiles, history, help phrases, saved messages, phrase use, learned words, draft, channel map, last successful device connection (time, name, type), narrow or wide navigation, the part of Read used last, and the navigation (folded groups, favourites, the last six screens that were opened). "Delete all my data" removes all of them and all recordings, which is tested. Opened texts, diagnostics and the connection log are only in memory. An exported diagnostic report contains the device name and the browser identification.
 
 ### Recordings
 

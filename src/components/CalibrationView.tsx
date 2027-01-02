@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CircleCheck, ListChecks, Play, RotateCcw, Save, SlidersHorizontal, Square, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, CircleCheck, Columns2, FlaskConical, FolderCheck, ListChecks, Play, Radio, RotateCcw, Save, SlidersHorizontal, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { canControl } from '../engine/commandGate';
 import { useEngine, useEngineSnapshot } from '../engine/react';
 import { STAGE_EVENT, STAGE_ORDER } from '../engine/scenarios';
@@ -18,10 +18,14 @@ import {
   measurementProblems,
   recognizeGestureFromWindow,
 } from '../utils/gestureCalibration';
+import { calibrationState } from '../engine/calibrationState';
+import { CalibrationWords } from './control/CalibrationCard';
+import { TIER, TIER_COLOR } from './control/words';
 import { EogWaveformCanvas } from './EogWaveformCanvas';
+import { DrawnCheck } from './Motion';
 import { GESTURE_TEXT, SimulatePad, asCommand } from './SignalBar';
 import { EyeGlyph } from './EyeGlyph';
-import { Card, EmptyState, Notice, PageHeader, Segmented, Stat } from './ui';
+import { Card, EmptyState, Fact, Notice, PageHeader, Segmented, Stat } from './ui';
 
 type Captures = Partial<Record<CalibrationStageId, CalibrationStageCapture>>;
 
@@ -74,7 +78,7 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
   const runId = useRef(0);
 
   const { kind, unit: unitCode, sampleRateHz, channels, benchOnly } = s.source;
-  const unit = unitCode === 'uV' ? 'µV' : 'counts';
+  const unit = { uV: 'µV', counts: 'counts', unknown: '' }[unitCode];
   const usable = canControl(s.source) && (kind !== 'SIMULATED' || s.running);
   const measuredWith = kind === 'LIVE' ? 'NPG_LITE' : 'SIMULATED';
   const conditionsKey = JSON.stringify([engine.filters, sampleRateHz, unitCode, channels]);
@@ -156,6 +160,11 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
     setMessage(`“${saved.name}” is saved and in use.`);
   };
 
+  const state = calibrationState({ calibration: s.calibration, problems: s.calibrationProblems, source: s.source, quality: s.quality, movements: engine.insight.movements, measuring: step !== null });
+  // The last finished second says whether a channel delivers anything at all.
+  const second = s.silent || kind === 'DISCONNECTED' ? undefined : engine.insight.trend[engine.insight.trend.length - 2];
+  const channelWord = (flat: boolean | undefined) => (flat === undefined ? 'No data' : flat ? 'Flat' : 'Changing');
+  const measuredNow = s.quality.tier !== 'none';
   const shown = step?.stage ?? STAGE_ORDER.find((id) => !captures[id]) ?? 'repeated';
   const stage = STAGES[shown];
   const measured = STAGE_ORDER.filter((id) => captures[id]).length;
@@ -180,15 +189,36 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
         }
       />
 
+      <section aria-label="State of the calibration" className="nb-card grid items-center gap-x-8 gap-y-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <CalibrationWords state={state} />
+        <dl className="nb-readout xl:grid-cols-5!" data-testid="before-calibration">
+          <Fact label="Signal now"><span style={{ color: measuredNow ? `var(${TIER_COLOR[s.quality.tier]})` : undefined }}>{TIER[s.quality.tier]}</span></Fact>
+          <Fact label="Noise now">{measuredNow ? `${s.quality.noise.toFixed(1)} ${unit}` : 'Not measured'}</Fact>
+          <Fact label="Level drift">{measuredNow ? `${s.quality.drift.toFixed(1)} ${unit}` : 'Not measured'}</Fact>
+          <Fact label="Horizontal" tone={second?.flatH ? 'var(--nb-warn)' : undefined}>{channelWord(second?.flatH)}</Fact>
+          <Fact label="Vertical" tone={second?.flatV ? 'var(--nb-warn)' : undefined}>{channelWord(second?.flatV)}</Fact>
+        </dl>
+      </section>
+
       <div className="nb-card flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
         <span>
           <span className="nb-muted">In use: </span>
           <span className="font-semibold">{s.calibration.name}</span>
         </span>
-        <span className="font-mono text-xs tabular-nums">
-          left {s.calibration.thresholds.horizontalLeftThresholdUv} · right {s.calibration.thresholds.horizontalRightThresholdUv} · blink{' '}
-          {s.calibration.thresholds.blinkThresholdUv}
-        </span>
+        <dl className="flex flex-wrap gap-2 font-mono text-xs tabular-nums sm:ml-auto">
+          {(
+            [
+              ['left', s.calibration.thresholds.horizontalLeftThresholdUv],
+              ['right', s.calibration.thresholds.horizontalRightThresholdUv],
+              ['blink', s.calibration.thresholds.blinkThresholdUv],
+            ] as const
+          ).map(([name, value]) => (
+            <div key={name} className="nb-well flex gap-2 px-3 py-1.5">
+              <dt className="nb-muted">{name}</dt>
+              <dd className="font-medium">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
       {s.calibrationProblems.length > 0 && !benchOnly && <Notice tone="warn">{s.calibrationProblems.join(' ')} Please calibrate again.</Notice>}
 
@@ -234,15 +264,15 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
                   <span key={id} className="h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--nb-control-line)' }}>
                     <span
                       className="block h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-                      style={{ background: 'var(--nb-accent)', transform: `scaleX(${captures[id] ? 1 : 0})` }}
+                      style={{ background: 'var(--nb-ok)', transform: `scaleX(${captures[id] ? 1 : 0})` }}
                     />
                   </span>
                 ))}
               </div>
             </div>
             <div
-              className="relative h-64 overflow-hidden rounded-[10px] border transition-colors duration-200 sm:h-80"
-              style={{ background: 'var(--nb-sunken)', borderColor: step?.phase === 'capture' ? 'var(--nb-accent)' : 'var(--nb-line)' }}
+              className="nb-arena relative h-64 overflow-hidden rounded-2xl border transition-colors duration-200 sm:h-80"
+              style={{ borderColor: step?.phase === 'capture' ? 'var(--nb-accent)' : 'var(--nb-line)' }}
             >
               <div className="absolute inset-x-4 top-6 text-center" aria-live="assertive">
                 {complete && !step ? (
@@ -254,8 +284,12 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
                   </div>
                 )}
               </div>
-              {complete && !step ? (
-                <ResultIcon className="nb-rise absolute top-[58%] left-1/2 h-16 w-16 -translate-1/2" strokeWidth={1.5} style={{ color: rejected ? 'var(--nb-bad)' : 'var(--nb-accent-ink)' }} aria-hidden="true" />
+              {complete && !step && !rejected ? (
+                <span className="absolute top-[58%] left-1/2 -translate-1/2" style={{ color: 'var(--nb-ok)' }}>
+                  <DrawnCheck />
+                </span>
+              ) : complete && !step ? (
+                <ResultIcon className="nb-rise absolute top-[58%] left-1/2 h-16 w-16 -translate-1/2" strokeWidth={1.5} style={{ color: 'var(--nb-bad)' }} aria-hidden="true" />
               ) : (
                 // The dot moves during "Get ready" only. While measuring it stands still.
                 <span
@@ -264,6 +298,7 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
                   style={{
                     left: `calc(${stage.at === 'left' ? '9%' : stage.at === 'right' ? '91%' : '50%'} - 1.75rem)`,
                     borderColor: step?.phase === 'capture' ? 'var(--nb-accent)' : 'var(--nb-line-strong)',
+                    boxShadow: step?.phase === 'capture' ? '0 0 0 10px color-mix(in srgb, var(--nb-accent) 16%, transparent), 0 0 48px -4px var(--nb-accent)' : undefined,
                   }}
                 >
                   <span
@@ -317,7 +352,7 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-xs transition-colors duration-200"
                         style={
                           c
-                            ? { background: 'var(--nb-accent)', borderColor: 'var(--nb-accent)', color: 'var(--nb-on-accent)' }
+                            ? { background: 'var(--nb-ok-soft)', borderColor: 'var(--nb-ok)', color: 'var(--nb-ok)' }
                             : { borderColor: active ? 'var(--nb-accent)' : 'var(--nb-line-strong)', color: active ? 'var(--nb-accent-ink)' : 'var(--nb-muted)' }
                         }
                       >
@@ -327,7 +362,9 @@ export function CalibrationView({ theme, profile, savedProfiles, onActivate, onS
                         {STAGES[id].title}
                         {c && (
                           <span className="nb-muted block font-mono text-xs font-normal tabular-nums">
-                            {id === 'baseline' || id === 'noise'
+                            {id === 'baseline'
+                              ? `level ${c.meanHorizontalUv.toFixed(1)} and ${c.meanVerticalUv.toFixed(1)}, noise ${Math.max(c.stdDevHorizontalUv, c.stdDevVerticalUv).toFixed(1)} ${unit}`
+                              : id === 'noise'
                               ? `noise ${Math.max(c.stdDevHorizontalUv, c.stdDevVerticalUv).toFixed(1)} ${unit}`
                               : id === 'look_left' || id === 'look_right'
                                 ? `peak ${c.peakHorizontalUv} ${unit}`
@@ -426,7 +463,7 @@ function Profiles({
     );
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2">
-      <Card title="Saved profiles">
+      <Card title="Saved profiles" icon={FolderCheck}>
         <ul className="divide-y">
           {saved.map((p) => {
             const active = profile.isCalibrated && profile.savedAt === p.profile.savedAt;
@@ -436,7 +473,7 @@ function Profiles({
                 <div className="min-w-0 flex-1 basis-52">
                   <p className="text-sm font-semibold">
                     {p.name}
-                    {active && <span style={{ color: 'var(--nb-accent-ink)' }}> (in use)</span>}
+                    {active && <span style={{ color: 'var(--nb-ok)' }}> (in use)</span>}
                   </p>
                   <p className="nb-muted text-xs leading-relaxed">
                     {p.source === 'NPG_LITE' ? 'Device' : 'Simulator'} · {problem ? `Cannot be used. ${problem}` : TIER_TEXT[p.qualityReport.overallTier]} · {new Date(p.createdAt).toLocaleString()}
@@ -464,7 +501,7 @@ function Profiles({
           })}
         </ul>
       </Card>
-      <Card title="Compare">
+      <Card title="Compare" icon={Columns2}>
         {!a || !b || a === b ? (
           <p className="nb-muted text-sm">Choose two different profiles to compare them.</p>
         ) : unitOf(a) !== unitOf(b) ? (
@@ -526,7 +563,7 @@ function RecognitionTest() {
   const last = s.log.slice(0, 8);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2">
-      <Card title="With the running signal">
+      <Card title="With the running signal" icon={Radio}>
         <p className="nb-muted mb-3 text-sm leading-relaxed">Make an eye movement. A double blink may leave this screen, because it leads back to the dashboard.</p>
         <SimulatePad />
         <ul className="mt-4 space-y-2" aria-live="polite">
@@ -543,7 +580,7 @@ function RecognitionTest() {
           ))}
         </ul>
       </Card>
-      <Card title="With fixed synthetic examples">
+      <Card title="With fixed synthetic examples" icon={FlaskConical}>
         {liveCalibration ? (
           <p className="nb-muted text-sm">These examples are synthetic and do not fit a device calibration. Switch to a simulator profile to use them.</p>
         ) : (

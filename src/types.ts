@@ -5,11 +5,19 @@ export type ViewId =
   | 'read'
   | 'write'
   | 'help'
+  | 'phrases'
+  | 'control'
   | 'monitor'
+  | 'visualizer'
+  | 'fft'
   | 'lab'
   | 'calibration'
   | 'device'
+  | 'hardware'
   | 'history'
+  | 'recordings'
+  | 'analytics'
+  | 'recognition'
   | 'settings'
   | 'advanced';
 
@@ -18,11 +26,19 @@ export const VIEW_TITLE: Record<ViewId, string> = {
   read: 'Read',
   write: 'Write',
   help: 'Help',
+  phrases: 'Phrase Library',
+  control: 'EOG Control Centre',
   monitor: 'Signal Monitor',
+  visualizer: 'Signal Visualizer',
+  fft: 'FFT Visualizer',
   lab: 'Processing Lab',
   calibration: 'Calibration',
   device: 'Device',
+  hardware: 'Hardware Centre',
   history: 'Session History',
+  analytics: 'Session Analytics',
+  recordings: 'Recordings',
+  recognition: 'Recognition',
   settings: 'Settings',
   advanced: 'Advanced Settings',
 };

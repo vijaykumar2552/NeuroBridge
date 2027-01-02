@@ -20,7 +20,8 @@ export interface SourceDescriptor {
   kind: SourceKind;
   /** Human-readable name, e.g. "Built-in simulator" or a file name. */
   label: string;
-  unit: AmplitudeUnit;
+  /** `unknown`: a file that does not say what its numbers are. They are shown without a unit, never with a guessed one. */
+  unit: AmplitudeUnit | 'unknown';
   sampleRateHz: number;
   /** Constant subtracted before filtering (e.g. mid-scale of an unsigned ADC). Raw values keep it. */
   offset: number;
@@ -42,6 +43,8 @@ export interface RawFrame {
   timeMs: number;
   h: number;
   v: number;
+  /** Every input of the device as received, before channels were chosen. Only for looking at them. */
+  inputs?: readonly number[];
   /** The sample came after a long pause. Whether others were lost in it may not be known yet. */
   afterPause?: boolean;
   /** How much later than the steady flow the sample arrived. Absent when it was on time, or nothing is known about it. */

@@ -1,0 +1,15 @@
+{
+  "format": "neurobridge-response",
+  "version": 1,
+  "contractVersion": "1.0.0",
+  "requestId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+  "operation": "recognition.classify",
+  "ok": false,
+  "completedAt": "2027-01-01T09:30:00.000Z",
+  "error": {
+    "code": "TIMEOUT",
+    "message": "No answer in time.",
+    "retryable": true,
+    "details": []
+  }
+}

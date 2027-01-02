@@ -1,17 +1,19 @@
-import { AmplitudeUnit, PipelineSample, SourceDescriptor, SourceKind } from '../engine/types';
+import { PipelineSample, SourceDescriptor, SourceKind } from '../engine/types';
 
 export interface DiagnosticEvent {
   /** Wall-clock time in milliseconds. */
   at: number;
   tone: 'info' | 'ok' | 'warn' | 'bad';
   text: string;
+  /** Which part of the way from the board to the picture it is about. */
+  part?: 'USB' | 'Link' | 'Protocol' | 'Stream' | 'Signal' | 'Source';
 }
 
 /** What was observed since diagnostics started. Every number is counted, none is estimated. */
 export interface DiagnosticRun {
   startedAt: number;
   stoppedAt: number | null;
-  source: { kind: SourceKind; label: string; unit: AmplitudeUnit; sampleRateHz: number };
+  source: { kind: SourceKind; label: string; unit: SourceDescriptor['unit']; sampleRateHz: number };
   /** Samples seen from the current source. */
   samples: number;
   /** Samples that should have come between two others, judged by their time stamps. */

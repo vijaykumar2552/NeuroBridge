@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/model-output.schema.json",
+  "title": "Model output",
+  "description": "Answer of a recogniser model to one model input.",
+  "x-owner": "Team B (B1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "modelId",
+    "modelVersion",
+    "classes",
+    "scores",
+    "scoreKind",
+    "label",
+    "confidence",
+    "rejected",
+    "rejectReason"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-model-output"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "modelId": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "modelVersion": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "classes": {
+      "const": [
+        "left",
+        "right",
+        "blink",
+        "double_blink",
+        "no_event"
+      ]
+    },
+    "scores": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/ratio"
+      },
+      "minItems": 5,
+      "maxItems": 5,
+      "description": "Same order as classes."
+    },
+    "scoreKind": {
+      "enum": [
+        "uncalibrated",
+        "calibrated_probability"
+      ]
+    },
+    "label": {
+      "$ref": "common.schema.json#/$defs/gestureLabel"
+    },
+    "confidence": {
+      "$ref": "common.schema.json#/$defs/ratio",
+      "description": "Largest score, also when rejected."
+    },
+    "rejected": {
+      "type": "boolean",
+      "description": "The model refuses to decide."
+    },
+    "rejectReason": {
+      "anyOf": [
+        {
+          "enum": [
+            "low_confidence",
+            "ambiguous",
+            "outlier",
+            "timeout"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "rejected": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "label": {
+        "const": "uncertain"
+      },
+      "rejectReason": {
+        "type": "string"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "label": {
+        "$ref": "common.schema.json#/$defs/modelClass"
+      },
+      "rejectReason": {
+        "type": "null"
+      }
+    }
+  }
+}

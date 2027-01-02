@@ -1,0 +1,13 @@
+{
+  "expect": "enum",
+  "data": {
+    "format": "neurobridge-command",
+    "version": 1,
+    "command": "left",
+    "ageMs": 742,
+    "eventId": 4,
+    "confidence": 0.94,
+    "sourceKind": "RECORDED",
+    "calibrationProfileId": null
+  }
+}

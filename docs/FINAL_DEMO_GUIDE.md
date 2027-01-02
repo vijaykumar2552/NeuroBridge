@@ -6,7 +6,7 @@ About six minutes, with the simulator. No hardware needed.
 
 1. Start the app ([user guide](FINAL_USER_GUIDE.md)) and open it in Chrome.
 2. Turn the sound on. Open **Read**, press **Read aloud**, and **check that you hear it**. The automatic tests cannot do this for you.
-3. In **Settings**, choose a large text size for a projector.
+3. In **Settings**, choose a large text size for a projector. The app starts in the light theme. The button with the moon at the top right changes to the dark one.
 4. The label at the top must say **Simulated**.
 
 ## Say this first
@@ -22,8 +22,9 @@ About six minutes, with the simulator. No hardware needed.
 | 2–4 | Open **Write**, press **Start scanning**. **Blink** at the first row, **Blink** at a word. Then click **Speak message** and confirm | Suggestions save steps. It asks before it speaks |
 | 4–5 | Open **Help**. **Blink** to start, **Blink** to choose, **Look left** to cancel. Repeat and **Double blink** | Two steps prevent accidents. It speaks here only and calls nobody |
 | 5–6 | Open **Signal Monitor**. Simulate a movement. Switch **Eye control** off and repeat | You see how movements are found, and why they are ignored |
+| if asked | Open **Recognition**, then **Errors & evaluation** | The simulator knows what was meant, so errors can be counted there. For a person they are not measured |
 
-![The four main screens](ui/final-overview.jpg)
+![The four main screens](ui/premium-overview.jpg)
 
 ## Questions you may get
 
@@ -31,6 +32,7 @@ About six minutes, with the simulator. No hardware needed.
 |---|---|
 | Does it work with real eyes? | Not tested. A real board has sent raw data by USB, without electrodes |
 | How accurate is it? | 100 % on clean generated signals, about 76 % with strong disturbances. No figure for people exists |
+| Is there an AI model in it? | No. Movements are found by fixed rules. A trained model needs real recordings, and there are none |
 | Can a patient use it? | No. It is not a medical device |
 | Where is the data? | In this browser only, unencrypted |
 

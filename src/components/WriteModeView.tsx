@@ -27,9 +27,11 @@ import {
   triggerScanSelect,
 } from '../utils/communications';
 import { AppSettings, ConfirmMode, SETTING_RANGE } from '../utils/storage';
-import { useGlide, useKeepInView, useScanningPage } from '../motion';
+import { showKeyTaken, useGlide, useKeepInView, useScanningPage } from '../motion';
+import { DoneTick, Reveal } from './Motion';
 import { toast } from './Toaster';
-import { ConfirmDialog, Notice, PageHeader, RangeField, Segmented, deliberate } from './ui';
+import { VoiceFields } from './VoiceFields';
+import { ConfirmDialog, Notice, PageHeader, RangeField, Segmented, Stepper, TimeRing, VoiceBars, VoiceWave, deliberate } from './ui';
 
 type Drawer = 'phrases' | 'saved' | 'voice' | 'scan';
 
@@ -53,6 +55,8 @@ interface WriteModeViewProps {
   onRecordPhraseUsage: (text: string) => void;
   onLogSession: LogSession;
 }
+
+const SCAN_STEPS = ['Row', 'Key', 'Confirm'];
 
 const LAYOUTS: ReadonlyArray<readonly [KeyboardLayoutId, string]> = [
   ['qwerty', 'QWERTY'],
@@ -101,11 +105,17 @@ export function WriteModeView(props: WriteModeViewProps) {
     const important = confirmMode !== 'off';
     switch (key.kind) {
       case 'char':
-        return ask(every, `Type “${key.label}”?`, () => draft.update((t) => t + key.value));
+        return ask(every, `Type “${key.label}”?`, () => {
+          draft.update((t) => t + key.value);
+          showKeyTaken(key.label);
+        });
       case 'space':
         return ask(every, 'Add a space?', () => draft.update((t) => (t === '' || t.endsWith(' ') ? t : `${t} `)));
       case 'suggest':
-        return ask(every, `Use the word “${key.value}”?`, () => draft.update((t) => applySuggestion(t, key.value)));
+        return ask(every, `Use the word “${key.value}”?`, () => {
+          showKeyTaken(key.label);
+          draft.update((t) => applySuggestion(t, key.value));
+        });
       case 'backspace':
         return ask(every, 'Delete the last character?', () => draft.update((t) => t.slice(0, -1)));
       case 'word_delete':
@@ -246,6 +256,14 @@ export function WriteModeView(props: WriteModeViewProps) {
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
+  // The button that just did its work shows a tick for a moment. The message at the edge says it in words.
+  const [done, setDone] = useState<'save' | 'copy' | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    const id = window.setTimeout(() => setDone(null), 1600);
+    return () => window.clearTimeout(id);
+  }, [done]);
+
   const save = () => {
     const message = text.trim();
     if (!message) return setStatus('Write something first.');
@@ -253,6 +271,7 @@ export function WriteModeView(props: WriteModeViewProps) {
     props.onLearn(message);
     onLogSession({ type: 'write', title: 'Saved message', summary: `“${message}”` });
     toast('Message saved.');
+    setDone('save');
   };
 
   const copy = async () => {
@@ -260,6 +279,7 @@ export function WriteModeView(props: WriteModeViewProps) {
     try {
       await navigator.clipboard.writeText(text.trim());
       toast('Message copied.');
+      setDone('copy');
     } catch {
       setStatus('The browser did not allow copying. Select the text and press Ctrl+C.');
     }
@@ -336,11 +356,17 @@ export function WriteModeView(props: WriteModeViewProps) {
         }
       />
 
-      <section aria-label="Message" className="nb-card p-4 sm:p-5">
+      <section aria-label="Message" className="nb-card nb-voiced p-4 sm:p-5">
+        {speech.isSpeaking && speech.hasStarted && <VoiceWave />}
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <label htmlFor="message" className="text-sm font-semibold">
             Your message
           </label>
+          {speech.isSpeaking && speech.hasStarted && (
+            <span className="order-last self-center" style={{ color: 'var(--nb-ok)' }}>
+              <VoiceBars />
+            </span>
+          )}
           <p role="status" className="nb-muted min-w-0 flex-1 text-right text-sm sm:px-3">
             {speech.isSpeaking ? (speech.hasStarted ? 'Speaking now.' : 'Waiting for the voice to start.') : status}
           </p>
@@ -363,7 +389,7 @@ export function WriteModeView(props: WriteModeViewProps) {
             data-testid="write-question"
             aria-label="Please confirm"
             aria-describedby="confirm-text"
-            className="nb-rise mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border-2 p-4"
+            className="nb-rise nb-ask mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4"
             style={{ borderColor: 'var(--nb-accent)', background: 'var(--nb-accent-soft)' }}
           >
             <div className="min-w-0 flex-1 basis-60">
@@ -387,22 +413,22 @@ export function WriteModeView(props: WriteModeViewProps) {
 
         <div className="mt-3 flex flex-wrap gap-2 max-sm:[&>.nb-btn]:flex-auto">
           {speech.isSpeaking ? (
-            <button type="button" className="nb-btn nb-btn-danger" onClick={speech.stop}>
+            <button type="button" className="nb-btn nb-btn-danger" onClick={speech.pressStop}>
               <Square className="h-4 w-4" aria-hidden="true" />
               Stop speaking
             </button>
           ) : (
-            <button type="button" className="nb-btn nb-btn-primary" onClick={() => runKey({ kind: 'speak', label: 'Speak' })}>
+            <button type="button" className="nb-btn nb-btn-primary" onClick={(e) => !speech.meantStop(e.timeStamp) && runKey({ kind: 'speak', label: 'Speak' })}>
               <Volume2 className="h-4 w-4" aria-hidden="true" />
               Speak message
             </button>
           )}
           <button type="button" className="nb-btn" onClick={save}>
-            <Save className="h-4 w-4" aria-hidden="true" />
+            {done === 'save' ? <DoneTick /> : <Save className="h-4 w-4" aria-hidden="true" />}
             Save
           </button>
           <button type="button" className="nb-btn" onClick={copy}>
-            <Copy className="h-4 w-4" aria-hidden="true" />
+            {done === 'copy' ? <DoneTick /> : <Copy className="h-4 w-4" aria-hidden="true" />}
             Copy
           </button>
           <button type="button" className="nb-btn sm:ml-auto" disabled={!draft.canUndo} onClick={() => runKey({ kind: 'undo', label: 'Undo' })}>
@@ -446,8 +472,9 @@ export function WriteModeView(props: WriteModeViewProps) {
         </div>
       </div>
 
+      <Reveal id={drawer}>
       {drawer === 'phrases' && (
-        <section aria-label="Phrases" className="nb-rise nb-card space-y-3 p-4">
+        <section aria-label="Phrases" className="nb-card space-y-3 p-4">
           <Segmented
             label="Phrase group"
             value={category}
@@ -466,7 +493,7 @@ export function WriteModeView(props: WriteModeViewProps) {
       )}
 
       {drawer === 'saved' && (
-        <section aria-label="Saved messages" className="nb-rise nb-card p-4">
+        <section aria-label="Saved messages" className="nb-card p-4">
           {savedMessages.length === 0 ? (
             <p className="nb-muted text-sm">No saved messages. Write one and choose Save.</p>
           ) : (
@@ -510,44 +537,10 @@ export function WriteModeView(props: WriteModeViewProps) {
         </section>
       )}
 
-      {deleting && (
-        <ConfirmDialog
-          title="Delete this message?"
-          action="Delete message"
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => {
-            props.onDeleteSavedMessage(deleting.id);
-            setDeleting(null);
-          }}
-        >
-          “{deleting.text}” is removed from the saved messages. This cannot be undone.
-        </ConfirmDialog>
-      )}
-
-      {drawer === 'voice' && (
-        <section aria-label="Voice" className="nb-rise nb-card grid items-end gap-5 p-4 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="block text-sm font-medium">
-            Voice
-            <select className="nb-field mt-1" value={settings.ttsVoiceURI} onChange={(e) => onUpdateSettings({ ttsVoiceURI: e.target.value })}>
-              <option value="">Standard voice</option>
-              {speech.voices.map((v) => (
-                <option key={v.voiceURI} value={v.voiceURI}>
-                  {v.name} ({v.lang})
-                </option>
-              ))}
-            </select>
-          </label>
-          <RangeField label="Speed" value={settings.ttsRate} display={`${settings.ttsRate.toFixed(2)}×`} {...SETTING_RANGE.ttsRate} onChange={(ttsRate) => onUpdateSettings({ ttsRate })} />
-          <RangeField label="Pitch" value={settings.ttsPitch} display={settings.ttsPitch.toFixed(2)} {...SETTING_RANGE.ttsPitch} onChange={(ttsPitch) => onUpdateSettings({ ttsPitch })} />
-          <RangeField label="Volume" value={settings.ttsVolume} display={`${Math.round(settings.ttsVolume * 100)} %`} {...SETTING_RANGE.ttsVolume} onChange={(ttsVolume) => onUpdateSettings({ ttsVolume })} />
-          <button type="button" className="nb-btn w-fit" onClick={() => speech.speak('Hello, this is how I sound.')}>
-            Test voice
-          </button>
-        </section>
-      )}
+        {drawer === 'voice' && <VoiceFields speech={speech} settings={settings} onUpdateSettings={onUpdateSettings} />}
 
       {drawer === 'scan' && (
-        <section aria-label="Scanning" className="nb-rise nb-card grid gap-5 p-4 md:grid-cols-3">
+        <section aria-label="Scanning" className="nb-card grid gap-5 p-4 md:grid-cols-3">
           <RangeField
             label={settings.keyIntervalMs === null ? 'Time per step' : 'Time per row'}
             value={scanIntervalMs}
@@ -574,15 +567,33 @@ export function WriteModeView(props: WriteModeViewProps) {
           </label>
         </section>
       )}
+      </Reveal>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this message?"
+          action="Delete message"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            props.onDeleteSavedMessage(deleting.id);
+            setDeleting(null);
+          }}
+        >
+          “{deleting.text}” is removed from the saved messages. This cannot be undone.
+        </ConfirmDialog>
+      )}
 
       <section
         ref={keyboardRef}
         tabIndex={-1}
         aria-label="On-screen keyboard"
         data-testid="keyboard"
-        className="nb-keyboard nb-card relative space-y-3 px-[10px] py-3 outline-none sm:p-5"
+        className="nb-keyboard nb-card relative space-y-3 px-[10px] py-3 outline-none sm:p-6"
       >
-        <span data-glide aria-hidden="true" className="nb-scan-frame z-10" style={{ opacity: 0 }} />
+        <span data-glide aria-hidden="true" className="nb-scan-frame z-10" style={{ opacity: 0 }}>
+          {/* The time left, where the eyes already are. */}
+          {scanning && <i key={`${cursor.phase}-${cursor.rowIndex}-${cursor.colIndex}-${cursor.loops ?? 0}`} className="nb-countdown" style={{ animationDuration: `${holdMs}ms` }} />}
+        </span>
         {settings.announceScan && (
           <p aria-live="polite" className="sr-only" data-testid="scan-announcement">
             {scan.active && !pending
@@ -594,6 +605,12 @@ export function WriteModeView(props: WriteModeViewProps) {
         )}
         <div className="nb-stay -mx-1 px-1 py-1">
         <div className="flex min-h-8 items-center gap-4">
+          {scan.active && <Stepper steps={SCAN_STEPS} at={pending ? 2 : cursor.phase === 'row' ? 0 : 1} className="max-md:hidden" />}
+          {scan.active && (
+            <TimeRing key={`ring-${cursor.phase}-${cursor.rowIndex}-${cursor.colIndex}-${cursor.loops ?? 0}-${scanning}`} ms={scanning ? holdMs : null} className="h-9 w-9 max-md:hidden">
+              <span className="font-mono text-xs font-semibold">{cursor.phase === 'row' ? cursor.rowIndex + 1 : cursor.colIndex + 1}</span>
+            </TimeRing>
+          )}
           <p className="min-w-36 text-[0.9375rem] font-bold tabular-nums" data-testid="scan-status" style={{ color: scan.active ? 'var(--nb-accent-ink)' : 'var(--nb-muted)' }}>
             {scanText}
           </p>
@@ -633,7 +650,7 @@ export function WriteModeView(props: WriteModeViewProps) {
                   <button
                     key={`${key.kind}-${key.label}`}
                     type="button"
-                    className={`nb-key ${key.kind === 'char' ? '' : key.kind === 'suggest' ? 'nb-key-word !text-[0.9375rem]' : 'nb-key-action !text-sm'} ${on ? 'nb-scan-key' : ''}`}
+                    className={`nb-key ${key.kind === 'char' ? '' : key.kind === 'suggest' ? 'nb-key-word !text-base' : 'nb-key-action !text-sm'} ${on ? 'nb-scan-key' : ''}`}
                     aria-current={on ? 'true' : undefined}
                     onClick={() => runKey(key)}
                   >

@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/model-input.schema.json",
+  "title": "Model input",
+  "description": "Feature vector of one finished segment. Order and meaning: integration standard, section 6.",
+  "x-owner": "Team B (B1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "featureSet",
+    "startMs",
+    "endMs",
+    "features",
+    "source",
+    "calibrationProfileId"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-model-input"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "featureSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "nb-eog-segment"
+        },
+        "version": {
+          "const": 1
+        }
+      }
+    },
+    "startMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "endMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 12,
+      "maxItems": 12
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "unit",
+        "sampleRateHz",
+        "filters"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "SIMULATED",
+            "RECORDED",
+            "LIVE"
+          ]
+        },
+        "unit": {
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "sampleRateHz": {
+          "type": "number",
+          "minimum": 60,
+          "maximum": 5000,
+          "description": "Nominal rate."
+        },
+        "filters": {
+          "$ref": "common.schema.json#/$defs/filterSettings"
+        }
+      }
+    },
+    "calibrationProfileId": {
+      "$ref": "common.schema.json#/$defs/id"
+    }
+  }
+}

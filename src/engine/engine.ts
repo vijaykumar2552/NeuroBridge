@@ -12,14 +12,19 @@ import {
 import { SILENCE_MS } from '../utils/diagnostics';
 import { ActiveCalibration, DEFAULT_CALIBRATION, calibrationProblems, sameChannels } from './calibration';
 import { canControl } from './commandGate';
+import { SHAPE_BEFORE_MS, SessionInsight } from './insight';
 import { GatedEvent, SignalPipeline } from './pipeline';
 import { EMPTY_QUALITY, SILENT_QUALITY } from './quality';
 import {
+  PAUSE_MARK,
   RecordingMarker,
   SignalRecording,
+  isPauseMark,
+  missingMark,
   recordingSource,
   toRecordedFrame,
 } from './recording';
+import { MeasuredRate, RateMeter, SignalHistory } from '../dsp/signalHistory';
 import { SIMULATOR_SOURCE, filtersFor } from './scenarios';
 import {
   DEFAULT_FILTER_SETTINGS,
@@ -44,7 +49,8 @@ export interface EngineLogEntry {
 
 export interface EngineMarker extends RecordingMarker {
   id: number;
-  kind: 'injected' | 'command' | 'held';
+  /** `note`: written by a person. */
+  kind: 'injected' | 'command' | 'held' | 'note';
 }
 
 export interface EngineSnapshot {
@@ -113,6 +119,8 @@ export class EogEngine {
   private replayOf: SignalRecording | null = null;
   private replayIndex = 0;
   private replayTimeMs = 0;
+  /** Times of the recording after a pause of unknown length. Its filters start again there, as they did then. */
+  private replayPauses = new Set<number>();
   private recorder: { frames: SignalRecording['frames']; markers: RecordingMarker[]; startedAt: number; filters: FilterSettings; channels?: ChannelRouting } | null = null;
   private capture: { untilMs: number; fromMs: number; samples: EogSample[]; resolve: (s: EogSample[] | null) => void } | null = null;
   private handlers: CommandHandler[] = [];
@@ -125,10 +133,17 @@ export class EogEngine {
   /** Time without a sample from the live device, by the clock of `tick`. */
   private silentMs = 0;
   private snapshot: EngineSnapshot;
+  /** All inputs of the active source as received, for looking at them. A new source starts a new one. */
+  history = new SignalHistory(SIMULATOR_SOURCE.sampleRateHz);
+  /** What was found and decided since the source began, for looking at it. A new source starts a new one. */
+  insight = new SessionInsight();
+  private meter = new RateMeter(SIMULATOR_SOURCE.sampleRateHz);
   /** True while the app reacts to an eye command. Tells eye input from mouse and keyboard. */
   dispatching = false;
   /** Newest last. Read directly by the waveform canvas. */
   markers: EngineMarker[] = [];
+  /** Moments marked by a person, newest last. */
+  notes: readonly EngineMarker[] = [];
   /** Called when a recording reaches its maximum length. */
   onRecordingLimit: (() => void) | null = null;
   /** Receives a recording that ended because its source did, so that it is not lost. */
@@ -157,6 +172,21 @@ export class EogEngine {
   /** Samples for drawing, oldest first. */
   recent(durationMs: number): PipelineSample[] {
     return this.pipeline.recent(durationMs);
+  }
+
+  /** A movement is being watched right now and not decided yet. */
+  get moving(): boolean {
+    return this.pipeline.moving;
+  }
+
+  /** Markers of the recording that is being replayed, on the clock of its signal. */
+  get replayMarks(): readonly RecordingMarker[] {
+    return this.replayOf?.markers ?? [];
+  }
+
+  /** How fast the time stamps of the live device run against the clock of this computer. */
+  clockRate(): MeasuredRate | null {
+    return this.pipeline.source.kind === 'LIVE' ? this.meter.read() : null;
   }
 
   // --- Configuration -----------------------------------------------------------
@@ -220,6 +250,7 @@ export class EogEngine {
     this.switchTo(recordingSource(recording));
     this.replayOf = recording;
     this.replayTimeMs = recording.frames[0].timeMs;
+    this.replayPauses = new Set(recording.markers.filter((m) => isPauseMark(m.label)).map((m) => m.timeMs));
     this.notify();
   }
 
@@ -234,6 +265,7 @@ export class EogEngine {
       this.liveArrivals.push({ at: Date.now(), count: frames.length });
       this.silentMs = 0;
       for (const f of frames) this.accept(f);
+      if (frames.length > 0) this.meter.add(Date.now(), frames[frames.length - 1].timeMs);
       if (this.recorder) this.onRecordingProgress?.();
     };
   }
@@ -293,7 +325,24 @@ export class EogEngine {
     const id = this.nextId++;
     this.pulses.push({ id, type, startTimeMs: start, durationMs: EVENT_DURATIONS_MS[type] });
     this.addMarker({ id, timeMs: start, label: EVENT_SHORT_LABELS[type], kind: 'injected' });
+    this.insight.asked(type, start);
     return true;
+  }
+
+  /**
+   * Marks the newest sample with a few words, for finding the moment again. A running recording gets the same words
+   * among its markers, which have always been free text. Null while there is no signal to mark.
+   */
+  note(text: string): EngineMarker | null {
+    const last = this.pipeline.buffer.last();
+    // Several markers of one sample share a cell in the file, divided by a semicolon.
+    const label = text.replace(/[\s;]+/g, ' ').trim().slice(0, 60);
+    if (!last || !label || this.pipeline.source.kind === 'DISCONNECTED') return null;
+    const marker: EngineMarker = { id: this.nextId++, timeMs: last.timeMs, label, kind: 'note' };
+    this.addMarker(marker);
+    this.notes = [...this.notes.slice(-99), marker];
+    this.notify();
+    return marker;
   }
 
   // --- Commands ------------------------------------------------------------------
@@ -392,6 +441,7 @@ export class EogEngine {
     this.log = [];
     this.commandCount = 0;
     this.heldCount = 0;
+    this.insight.clearMovements();
     this.notify();
   }
 
@@ -418,6 +468,7 @@ export class EogEngine {
     this.replayIndex = 0;
     this.pulses = [];
     this.markers = [];
+    this.notes = [];
     this.simTimeMs = 0;
     this.nextSampleIndex = 0;
     this.liveArrivals = [];
@@ -429,6 +480,9 @@ export class EogEngine {
     this.running = true;
     this.armed = false;
     this.pipeline = this.createPipeline(source);
+    this.history = new SignalHistory(source.sampleRateHz);
+    this.insight = new SessionInsight();
+    this.meter = new RateMeter(source.sampleRateHz);
   }
 
   /** New filters or channels need a new pipeline. Time continues so recordings and charts stay ordered. */
@@ -462,7 +516,7 @@ export class EogEngine {
     this.replayTimeMs += dt;
     while (this.replayIndex < r.frames.length && r.frames[this.replayIndex].timeMs <= this.replayTimeMs) {
       const f = r.frames[this.replayIndex++];
-      this.accept({ timeMs: f.timeMs, h: f.rawH, v: f.rawV });
+      this.accept({ timeMs: f.timeMs, h: f.rawH, v: f.rawV, ...(this.replayPauses.has(f.timeMs) ? { afterPause: true } : {}) });
     }
     if (this.replayIndex >= r.frames.length) this.running = false;
   }
@@ -472,17 +526,27 @@ export class EogEngine {
   }
 
   private accept(frame: RawFrame): void {
+    this.history.push(frame.timeMs, frame.inputs ?? [frame.h, frame.v], frame.afterPause);
     const before = this.pipeline.buffer.last();
+    const { missing } = this.pipeline.validator.counters;
+    const from = performance.now();
     const event = this.pipeline.push(frame);
+    const workMs = event ? performance.now() - from : null;
     const sample = this.pipeline.buffer.last();
     if (!sample || sample === before) return;
+    const lost = before ? this.pipeline.validator.counters.missing - missing : 0;
+    this.insight.sample(sample, this.pipeline.quality, lost, frame.afterPause === true && before !== undefined);
 
     if (this.recorder) {
+      if (this.recorder.frames.length > 0) {
+        if (lost > 0) this.recorder.markers.push({ timeMs: sample.timeMs, label: missingMark(lost) });
+        if (frame.afterPause) this.recorder.markers.push({ timeMs: sample.timeMs, label: PAUSE_MARK });
+      }
       this.recorder.frames.push(toRecordedFrame(sample));
       if (sample.timeMs - this.recorder.frames[0].timeMs >= MAX_RECORDING_MS) this.onRecordingLimit?.();
     }
     if (this.capture) this.collect(sample);
-    if (event) this.handleEvent(event, frame.lateMs ?? 0);
+    if (event) this.handleEvent(event, frame.lateMs ?? 0, workMs);
   }
 
   private collect(sample: PipelineSample): void {
@@ -501,7 +565,7 @@ export class EogEngine {
     }
   }
 
-  private handleEvent(event: GatedEvent, lateMs: number): void {
+  private handleEvent(event: GatedEvent, lateMs: number, workMs: number | null): void {
     // Gestures made while calibrating are measurements, not commands.
     const allowed = event.decision.allowed && this.capture === null;
     const entry: EngineLogEntry = {
@@ -518,6 +582,18 @@ export class EogEngine {
           : 'Not used while calibrating.',
     };
     this.log = [entry, ...this.log].slice(0, 50);
+    this.insight.movement(event, {
+      id: entry.id,
+      used: allowed,
+      reason: entry.note,
+      thresholds: this.calibration.thresholds,
+      quality: this.pipeline.quality,
+      lateMs,
+      workMs,
+      wallTime: entry.wallTime,
+      recent: this.pipeline.recent(event.endMs - event.startMs + SHAPE_BEFORE_MS + 100),
+      periodMs: 1000 / this.pipeline.source.sampleRateHz,
+    });
     if (allowed) this.commandCount += 1;
     else this.heldCount += 1;
     this.addMarker({

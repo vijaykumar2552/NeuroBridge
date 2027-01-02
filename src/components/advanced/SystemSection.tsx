@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CircleHelp, Cpu, Info, Minus } from 'lucide-react';
+import { Check, CircleHelp, Cpu, Info, Minus, Monitor } from 'lucide-react';
 import { DeviceController } from '../../device/useNpgLite';
 import { useEngineSnapshot } from '../../engine/react';
 import { DiagnosticsController } from '../../hooks/useDiagnostics';
@@ -21,7 +21,7 @@ function Cell({ mark, text }: { mark: Mark; text: string }) {
   const Icon = MARK[mark];
   return (
     <span className="flex items-start gap-1.5">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: mark === 'yes' ? 'var(--nb-accent-ink)' : 'var(--nb-muted)' }} aria-hidden="true" />
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: mark === 'yes' ? 'var(--nb-ok)' : 'var(--nb-muted)' }} aria-hidden="true" />
       {text}
     </span>
   );
@@ -105,7 +105,7 @@ export function SystemSection({ device, diagnostics, speechProven }: { device: D
         )}
       </Card>
 
-      <Card title="Computer">
+      <Card title="Computer" icon={Monitor}>
         <Facts
           rows={[
             ['Browser', info.browser ?? 'Not reported by name'],

@@ -1,0 +1,28 @@
+{
+  "expect": "const",
+  "data": {
+    "format": "neurobridge-model-output",
+    "version": 1,
+    "modelId": "nb-logreg",
+    "modelVersion": "0.1.0",
+    "classes": [
+      "blink",
+      "double_blink",
+      "left",
+      "right",
+      "no_event"
+    ],
+    "scores": [
+      0.91,
+      0.02,
+      0.03,
+      0.01,
+      0.03
+    ],
+    "scoreKind": "calibrated_probability",
+    "label": "left",
+    "confidence": 0.91,
+    "rejected": false,
+    "rejectReason": null
+  }
+}

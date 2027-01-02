@@ -1,0 +1,71 @@
+{
+  "expect": "maximum",
+  "data": {
+    "format": "neurobridge-model-manifest",
+    "version": 1,
+    "modelId": "nb-logreg",
+    "modelVersion": "0.1.0",
+    "contractVersion": "1.1.0",
+    "status": "experimental",
+    "createdAt": "2027-01-01T09:30:00.000Z",
+    "artifact": {
+      "fileName": "nb-logreg-0.1.0.onnx",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "opset": 29,
+      "irVersion": 14
+    },
+    "input": {
+      "name": "features",
+      "dtype": "float32",
+      "shape": [
+        null,
+        12
+      ],
+      "featureSet": {
+        "id": "nb-eog-segment",
+        "version": 1
+      }
+    },
+    "output": {
+      "name": "scores",
+      "dtype": "float32",
+      "shape": [
+        null,
+        5
+      ],
+      "classes": [
+        "left",
+        "right",
+        "blink",
+        "double_blink",
+        "no_event"
+      ],
+      "scoreKind": "calibrated_probability"
+    },
+    "rejectBelow": 0.7,
+    "training": {
+      "manifestIds": [
+        "man-sim-1"
+      ],
+      "evidenceClass": "synthetic",
+      "code": "NeuroBridge-Communication@0000000",
+      "preprocessing": {
+        "filters": {
+          "notchEnabled": true,
+          "notchHz": 50,
+          "lowPassHz": 20
+        },
+        "sampleRatesHz": [
+          250
+        ],
+        "units": [
+          "uV"
+        ],
+        "segmenter": "NeuroBridge@0000000",
+        "seed": 7
+      }
+    },
+    "evaluation": [],
+    "licence": "NOASSERTION"
+  }
+}

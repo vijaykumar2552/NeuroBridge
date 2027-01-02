@@ -1,0 +1,38 @@
+{
+  "format": "neurobridge-recording",
+  "version": 1,
+  "id": "rec-1767259800000",
+  "name": "Simulated recording",
+  "origin": "SIMULATED",
+  "unit": "uV",
+  "sampleRateHz": 250,
+  "offset": 0,
+  "recordedAt": "2027-01-01T09:30:00.000Z",
+  "filters": {
+    "notchEnabled": true,
+    "notchHz": 50,
+    "lowPassHz": 20
+  },
+  "markers": [
+    {
+      "timeMs": 1520,
+      "label": "injected: LEFT"
+    }
+  ],
+  "frames": [
+    {
+      "timeMs": 0,
+      "rawH": 3.1,
+      "rawV": -1.4,
+      "h": 3.1,
+      "v": -1.4
+    },
+    {
+      "timeMs": 4,
+      "rawH": 5.2,
+      "rawV": 0.7,
+      "h": 3.2,
+      "v": -1.3
+    }
+  ]
+}

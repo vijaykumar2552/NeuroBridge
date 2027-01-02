@@ -1,13 +1,15 @@
-import { Activity, Download, FileClock, Play, ScrollText, Square, Trash2 } from 'lucide-react';
+import { Activity, Cpu, Download, FileClock, Play, ScrollText, Square, Trash2 } from 'lucide-react';
 import { DeviceController } from '../../device/useNpgLite';
 import { useEngineSnapshot } from '../../engine/react';
 import { DiagnosticsController } from '../../hooks/useDiagnostics';
 import { diagnosticReport } from '../../utils/diagnostics';
 import { systemInfo } from '../../utils/systemInfo';
-import { connectionStatus, duration, reception, usbNumbers } from '../NpgLitePanel';
+import { duration, reception, usbNumbers } from '../NpgLitePanel';
+import { connectionStatus } from '../connectionStatus';
 import { toast } from '../Toaster';
-import { Card, EmptyState, Notice, SourceBadge, Stat, downloadText } from '../ui';
-import { EventList, Facts, StatusLight } from './parts';
+import { Card, EmptyState, Notice, SourceBadge, Stat, downloadText, StatusLight } from '../ui';
+import { unitText } from '../visualizer/canvasKit';
+import { EventList, Facts } from './parts';
 
 const NOTE = {
   SIMULATED: ['warn', 'These are diagnostics of the built-in simulator. They say nothing about a device.'],
@@ -23,7 +25,7 @@ export function DiagnosticsSection({ device, diagnostics }: { device: DeviceCont
   const live = kind === 'LIVE';
   const [tone, text] = NOTE[kind];
   const status = connectionStatus(device);
-  const unit = run?.source.unit === 'uV' ? 'µV' : 'counts';
+  const unit = unitText(run?.source.unit ?? 'counts');
   const time = (ms: number | null) => (ms === null ? '–' : `${(ms / 1000).toFixed(3)} s`);
 
   const save = () => {
@@ -117,7 +119,7 @@ export function DiagnosticsSection({ device, diagnostics }: { device: DeviceCont
         </Card>
       </div>
 
-      <Card title="Device">
+      <Card title="Device" icon={Cpu}>
         <Facts
           rows={[
             ['Connection', status.title],

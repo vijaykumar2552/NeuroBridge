@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { ListTree, Play, Square, Target } from 'lucide-react';
+import { HeartHandshake, ListTree, Play, Square, Target } from 'lucide-react';
 import { BENCH_ONLY_TEXT, canControl } from '../../engine/commandGate';
 import { useEngine, useEngineSnapshot, useGestureCommands } from '../../engine/react';
 import { GestureCommand } from '../../engine/types';
 import { EyeGlyph } from '../EyeGlyph';
 import { GESTURE_TEXT, SimulatePad, asCommand } from '../SignalBar';
 import { Card, Notice, SourceBadge, Switch, useFolding } from '../ui';
+import { unitText } from '../visualizer/canvasKit';
 import { Facts, Tag, millis } from './parts';
+import type { AdvancedSection } from './sections';
 
 const ORDER: GestureCommand[] = ['left', 'right', 'blink', 'double_blink'];
 const glyph = (gesture: GestureCommand) => ({ className }: { className?: string }) => <EyeGlyph gesture={gesture} className={className} />;
@@ -37,6 +39,20 @@ const ACTIONS: Record<GestureCommand, Array<[string, string]>> = {
   ],
 };
 
+/** What NeuroBridge can still do when somebody cannot make one of the movements, and the setting that helps. */
+const WITHOUT: Record<GestureCommand, { text: string; setting?: [name: string, section: AdvancedSection] }> = {
+  left: {
+    text: 'It cancels questions. In Help, a time limit can end a question as “no” instead. For Write and Quick Needs, see “Ask before” below.',
+    setting: ['Time to answer in Help', 'timing'],
+  },
+  right: { text: 'Scanning and reading aloud move on by themselves, and on the Dashboard looking left reaches every item too.' },
+  blink: { text: 'Nothing can be chosen by eye without it. In Write, a switch that works as the Space key can choose while scanning runs.', setting: ['Start scanning automatically', 'timing'] },
+  double_blink: {
+    text: 'It confirms questions. Set “Ask before” to “Nothing”, and Write and Quick Needs speak after one blink, also after one that was not meant. Help always asks; somebody else can press the button there.',
+    setting: ['Ask before', 'communication'],
+  },
+};
+
 const CONFIRMS: Record<GestureCommand, string> = {
   left: 'Acts at once',
   right: 'Acts at once',
@@ -44,14 +60,14 @@ const CONFIRMS: Record<GestureCommand, string> = {
   double_blink: 'Acts at once',
 };
 
-export function GestureSection({ cooldownMs }: { cooldownMs: number }) {
+export function GestureSection({ cooldownMs, onSection }: { cooldownMs: number; onSection: (s: AdvancedSection) => void }) {
   const engine = useEngine();
   const folding = useFolding();
   const s = useEngineSnapshot();
   const [testFrom, setTestFrom] = useState<number | null>(null);
   const testing = testFrom !== null;
   const t = s.calibration.thresholds;
-  const unit = s.source.unit === 'uV' ? 'µV' : 'counts';
+  const unit = unitText(s.source.unit);
   const { kind } = s.source;
 
   // During a test the movements stop here and control nothing.
@@ -98,11 +114,11 @@ export function GestureSection({ cooldownMs }: { cooldownMs: number }) {
           return (
             <section key={g} aria-label={GESTURE_TEXT[g]} className="nb-card p-5">
               <div className="mb-3 flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg" style={{ background: 'var(--nb-accent-soft)', color: 'var(--nb-accent-ink)' }}>
+                <span className="nb-icon nb-icon-large">
                   <EyeGlyph gesture={g} className="h-6 w-6" />
                 </span>
                 <h3 className="flex-1 font-bold">{GESTURE_TEXT[g]}</h3>
-                <span className="text-xs font-semibold" style={{ color: s.armed ? 'var(--nb-accent-ink)' : 'var(--nb-muted)' }}>
+                <span className="text-xs font-semibold" style={{ color: s.armed ? 'var(--nb-ok)' : 'var(--nb-muted)' }}>
                   {s.armed ? 'Enabled' : 'Off with eye control'}
                 </span>
               </div>
@@ -117,6 +133,28 @@ export function GestureSection({ cooldownMs }: { cooldownMs: number }) {
           What each movement does is the same everywhere and cannot be changed. Each screen needs all four: without a blink nothing could be chosen, and
           without “left” a question could not be cancelled. For the same reason single movements cannot be switched off.
         </p>
+      </Card>
+
+      <Card title="If a movement is hard to make" icon={HeartHandshake}>
+        <p className="nb-muted max-w-[72ch] text-sm leading-relaxed">People differ in which eye movements they can make. This is what still works without one of them. It has not been tried with people.</p>
+        <ul className="nb-settings mt-2" data-testid="without">
+          {ORDER.map((g) => (
+            <li key={g} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <span className="nb-icon shrink-0">
+                <EyeGlyph gesture={g} className="h-5 w-5" />
+              </span>
+              <p className="min-w-0 flex-1 basis-60 text-sm leading-relaxed">
+                <span className="block font-semibold">Without “{GESTURE_TEXT[g].toLowerCase()}”</span>
+                <span className="nb-muted">{WITHOUT[g].text}</span>
+              </p>
+              {WITHOUT[g].setting && (
+                <button type="button" className="nb-btn nb-btn-small" onClick={() => onSection(WITHOUT[g].setting![1])}>
+                  {WITHOUT[g].setting![0]}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       </Card>
 
       <Card

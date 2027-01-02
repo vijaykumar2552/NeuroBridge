@@ -2,7 +2,6 @@ import { ReactNode, useId, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { AppSettings, DEFAULT_SETTINGS } from '../../utils/storage';
 import { DiagnosticEvent } from '../../utils/diagnostics';
-import { ConnectionTone } from '../NpgLitePanel';
 import { toast } from '../Toaster';
 import { ConfirmDialog, Range, Switch } from '../ui';
 
@@ -21,7 +20,7 @@ const TAGS = {
 export function Tag({ kind }: { kind: keyof typeof TAGS }) {
   const { text, color } = TAGS[kind];
   return (
-    <span className="rounded-md border px-1.5 py-0.5 text-xs leading-none font-semibold whitespace-nowrap" style={{ color, borderColor: color }}>
+    <span className="rounded-full border px-2 py-1 text-xs leading-none font-semibold whitespace-nowrap" style={{ color, borderColor: color }}>
       {text}
     </span>
   );
@@ -175,25 +174,8 @@ export function Facts({ rows }: { rows: ReadonlyArray<readonly [string, ReactNod
   );
 }
 
-const TONE: Record<ConnectionTone, string> = {
-  idle: 'var(--nb-line-strong)',
-  busy: 'var(--nb-warn)',
-  ok: 'var(--nb-accent)',
-  warn: 'var(--nb-warn)',
-  bad: 'var(--nb-bad)',
-};
-
-/** Shape and words carry the state; colour only supports them. */
-export function StatusLight({ tone }: { tone: ConnectionTone }) {
-  return (
-    <span aria-hidden="true" className="relative inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200" style={{ borderColor: TONE[tone] }}>
-      {tone !== 'idle' && <span className={`h-1.5 w-1.5 transition-colors duration-200 ${tone === 'bad' ? '' : 'rounded-full'}`} style={{ background: TONE[tone] }} />}
-    </span>
-  );
-}
-
 const EVENT_WORD = { info: 'Info', ok: 'OK', warn: 'Note', bad: 'Problem' } as const;
-const EVENT_COLOR = { info: 'var(--nb-muted)', ok: 'var(--nb-accent-ink)', warn: 'var(--nb-warn)', bad: 'var(--nb-bad)' } as const;
+const EVENT_COLOR = { info: 'var(--nb-muted)', ok: 'var(--nb-ok)', warn: 'var(--nb-warn)', bad: 'var(--nb-bad)' } as const;
 
 export function EventList({ events, label, empty }: { events: DiagnosticEvent[]; label: string; empty: string }) {
   if (events.length === 0) return <p className="nb-muted text-sm">{empty}</p>;
@@ -214,6 +196,5 @@ export function EventList({ events, label, empty }: { events: DiagnosticEvent[];
   );
 }
 
-export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-export const millis = (ms: number) => `${Math.round(ms)} ms`;
+export { millis, seconds } from './changed';
 export const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });

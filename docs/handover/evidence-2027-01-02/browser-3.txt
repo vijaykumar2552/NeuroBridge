@@ -1,0 +1,6 @@
+
+> neurobridge@0.0.0 e2e
+> tsx scripts/e2e.ts --part=3/3
+
+ok    calibration: a too noisy result cannot be saved, and what the message advises helps (22.6 s)
+ok    calibration: a missed movement and exchanged directions are named, and nothing is saved (artificial device) (33.5 s)

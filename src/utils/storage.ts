@@ -27,6 +27,8 @@ export interface AppSettings {
   contrast: 'standard' | 'high';
   /** `system` follows the operating system setting. */
   motion: 'system' | 'reduced';
+  /** 3D pictures and light effects. `auto` leaves them out on computers that would struggle. */
+  effects: 'auto' | 'full' | 'off';
   writeLayout: KeyboardLayoutId;
   confirmMode: ConfirmMode;
   learnWords: boolean;
@@ -86,11 +88,12 @@ export const SETTING_CHOICES = {
 } as const;
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
+  theme: 'light',
   textScale: 'standard',
   highContrastFocus: true,
   contrast: 'standard',
   motion: 'system',
+  effects: 'auto',
   writeLayout: 'qwerty',
   confirmMode: 'safe',
   learnWords: true,
@@ -214,6 +217,9 @@ const STORAGE_KEYS = {
   draft: 'neurobridge.draft.v1',
   channelMap: 'neurobridge.channelMap.v1',
   lastConnection: 'neurobridge.lastConnection.v1',
+  sidebar: 'neurobridge.sidebar.v1',
+  readTab: 'neurobridge.readTab.v1',
+  navigation: 'neurobridge.navigation.v1',
 } as const;
 
 function safeGetRawItem(key: string): string | null {
@@ -249,6 +255,9 @@ const RECORD_NAMES: Record<keyof typeof STORAGE_KEYS, string> = {
   draft: 'message being written',
   channelMap: 'device channels',
   lastConnection: 'last connection',
+  sidebar: 'width of the navigation',
+  readTab: 'part of Read that opens',
+  navigation: 'favourites and folded groups',
 };
 
 type StorageProblemListener = (failed: boolean, records: string[]) => void;
@@ -341,6 +350,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
         : DEFAULT_SETTINGS.highContrastFocus,
     contrast: raw.contrast === 'high' ? 'high' : 'standard',
     motion: raw.motion === 'reduced' ? 'reduced' : 'system',
+    effects: raw.effects === 'full' || raw.effects === 'off' ? raw.effects : 'auto',
     writeLayout: oneOf(raw.writeLayout, ['qwerty', 'alpha', 'scan', 'symbols'], DEFAULT_SETTINGS.writeLayout),
     confirmMode: oneOf(raw.confirmMode, ['safe', 'all', 'off'], DEFAULT_SETTINGS.confirmMode),
     learnWords: typeof raw.learnWords === 'boolean' ? raw.learnWords : DEFAULT_SETTINGS.learnWords,
@@ -645,17 +655,48 @@ export function saveLastConnection(c: LastConnection | null): void {
   safeWriteJson(STORAGE_KEYS.lastConnection, c);
 }
 
-/** Characters NeuroBridge keeps in this browser, names included. Null when storage cannot be read. */
-export function storedCharacters(): number | null {
+/** What fills the storage of the browser, in characters, largest first. Null when it cannot be read. */
+export function storedParts(): Array<[string, number]> | null {
+  const groups: Array<[string, Array<keyof typeof STORAGE_KEYS>]> = [
+    ['History', ['sessions']],
+    ['Calibrations', ['calibration', 'calibrationProfiles']],
+    ['Messages and Help requests', ['draft', 'savedMessages', 'helpPhrases']],
+    ['Word suggestions', ['phraseUsage', 'learnedWords']],
+    ['Settings', ['settings', 'channelMap', 'lastConnection', 'sidebar', 'readTab', 'navigation']],
+  ];
   try {
-    return Object.values(STORAGE_KEYS).reduce((n, key) => {
-      const value = window.localStorage.getItem(key);
-      return value === null ? n : n + key.length + value.length;
-    }, 0);
+    return groups
+      .map(([name, keys]): [string, number] => [
+        name,
+        keys.reduce((n, k) => {
+          const value = window.localStorage.getItem(STORAGE_KEYS[k]);
+          return value === null ? n : n + STORAGE_KEYS[k].length + value.length;
+        }, 0),
+      ])
+      .sort((a, b) => b[1] - a[1]);
   } catch {
     return null;
   }
 }
+
+/** Whether the navigation beside the page shows only symbols. */
+export function loadSidebarCollapsed(): boolean {
+  return safeReadJson<unknown>(STORAGE_KEYS.sidebar, false) === true;
+}
+
+export function saveSidebarCollapsed(collapsed: boolean): void {
+  safeWriteJson(STORAGE_KEYS.sidebar, collapsed);
+}
+
+/** The part of Read that opens first. It stays as chosen, for people who cannot switch by themselves. */
+export type ReadTab = 'texts' | 'phrases';
+
+export const loadReadTab = (): ReadTab => (safeReadJson<unknown>(STORAGE_KEYS.readTab, 'texts') === 'phrases' ? 'phrases' : 'texts');
+export const saveReadTab = (tab: ReadTab): void => safeWriteJson(STORAGE_KEYS.readTab, tab);
+
+/** Folded groups, favourites and the screens used last. What it means is checked where it is used. */
+export const loadNavigation = (): unknown => safeReadJson<unknown>(STORAGE_KEYS.navigation, null);
+export const saveNavigation = (nav: object): void => safeWriteJson(STORAGE_KEYS.navigation, nav);
 
 export function resetAllLocalData(): void {
   try {

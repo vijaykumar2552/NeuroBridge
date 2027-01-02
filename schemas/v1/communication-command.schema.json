@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/communication-command.schema.json",
+  "title": "Communication command",
+  "description": "A movement that passed the command gate. The only thing that may act on READ, WRITE or HELP. Refused movements never take this form.",
+  "x-owner": "Project lead (command gate)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "command",
+    "ageMs",
+    "eventId",
+    "confidence",
+    "sourceKind",
+    "calibrationProfileId"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-command"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "command": {
+      "$ref": "common.schema.json#/$defs/commandLabel"
+    },
+    "ageMs": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Real time since the movement began, delays included. Used to select what was highlighted then."
+    },
+    "eventId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "id of the recognition event."
+    },
+    "confidence": {
+      "$ref": "common.schema.json#/$defs/ratio"
+    },
+    "sourceKind": {
+      "enum": [
+        "SIMULATED",
+        "LIVE"
+      ],
+      "description": "Recordings never control the app."
+    },
+    "calibrationProfileId": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "sourceKind": {
+        "const": "LIVE"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "calibrationProfileId": {
+        "$ref": "common.schema.json#/$defs/id"
+      }
+    }
+  }
+}

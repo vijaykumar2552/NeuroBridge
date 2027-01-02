@@ -3,9 +3,10 @@ import { DeviceController } from '../../device/useNpgLite';
 import { useEngineSnapshot } from '../../engine/react';
 import { ViewId } from '../../types';
 import { ChannelMap, LastConnection } from '../../utils/storage';
-import { ChannelMapFields, NpgLitePanel, connectionStatus, duration, reception, usbNumbers } from '../NpgLitePanel';
-import { Card, Notice, SourceBadge } from '../ui';
-import { Facts, StatusLight, dateTime } from './parts';
+import { ChannelMapFields, NpgLitePanel, duration, reception, usbNumbers } from '../NpgLitePanel';
+import { connectionStatus } from '../connectionStatus';
+import { Card, Notice, SourceBadge, StatusLight } from '../ui';
+import { Facts, dateTime } from './parts';
 
 const VIA = { bluetooth: 'Bluetooth', usb: 'USB' } as const;
 

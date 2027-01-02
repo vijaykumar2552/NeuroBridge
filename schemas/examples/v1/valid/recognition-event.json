@@ -1,0 +1,29 @@
+{
+  "id": 4,
+  "startMs": 1416,
+  "endMs": 2096,
+  "result": {
+    "gesture": "left",
+    "activatedCommand": true,
+    "requiresConfirmation": false,
+    "confidence": 0.94,
+    "confidenceBreakdown": {
+      "thresholdMargin": 1,
+      "noiseSeparation": 0.8,
+      "channelPurity": 1
+    },
+    "reason": "Detected left with defined confidence 0.94.",
+    "metrics": {
+      "peakH": -163.4,
+      "peakV": 11.1,
+      "baselineH": 0,
+      "baselineV": 0,
+      "diffRmsNoiseUv": 4.2,
+      "crossTalkRatio": 0.07,
+      "peakCountV": 0,
+      "peakGapMs": null
+    },
+    "source": "SIMULATED"
+  },
+  "blinkWidthMs": null
+}

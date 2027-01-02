@@ -1,0 +1,46 @@
+{
+  "format": "neurobridge-sample-batch",
+  "version": 1,
+  "streamId": "bench-0001",
+  "sequence": 0,
+  "stage": "raw",
+  "source": {
+    "kind": "LIVE",
+    "label": "NPG-LITE-6CH",
+    "unit": "counts",
+    "sampleRateHz": 500,
+    "offset": 2048,
+    "rails": {
+      "min": 0,
+      "max": 4095
+    },
+    "channels": {
+      "horizontal": 0,
+      "vertical": 1,
+      "invertHorizontal": false,
+      "invertVertical": false
+    },
+    "benchOnly": true
+  },
+  "filters": null,
+  "samples": [
+    {
+      "timeMs": 1500,
+      "h": 2096,
+      "v": 2100,
+      "inputs": [
+        2096,
+        2100,
+        2048,
+        2048,
+        2048,
+        2048
+      ]
+    },
+    {
+      "timeMs": 1502,
+      "h": 2095,
+      "v": 2101
+    }
+  ]
+}

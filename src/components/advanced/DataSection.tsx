@@ -5,7 +5,8 @@ import { MAX_RECORDING_MS } from '../../engine/engine';
 import { useEngine, useEngineSnapshot } from '../../engine/react';
 import { RecordingsController } from '../../hooks/useRecordings';
 import { MAX_RECORDINGS, ViewId } from '../../types';
-import { storedCharacters } from '../../utils/storage';
+import { formatDurationMs } from '../../utils/eogSimulator';
+import { storedParts } from '../../utils/storage';
 import { RecordingsCard } from '../RecordingsCard';
 import { ReplayProgress } from '../ReplayProgress';
 import { Card, SourceBadge } from '../ui';
@@ -22,7 +23,9 @@ export function DataSection({
 }) {
   const engine = useEngine();
   const s = useEngineSnapshot();
-  const [characters] = useState(storedCharacters);
+  const [parts] = useState(storedParts);
+  const characters = parts && parts.reduce((n, [, count]) => n + count, 0);
+  const recordedMs = recordings.entries.reduce((n, r) => n + r.recording.frames[r.recording.frames.length - 1].timeMs - r.recording.frames[0].timeMs, 0);
 
   return (
     <>
@@ -69,6 +72,24 @@ export function DataSection({
 
       <Card title="Storage" icon={HardDrive}>
         <Facts rows={[['Saved in this browser by NeuroBridge', characters === null ? 'Cannot be read' : `${characters.toLocaleString()} characters`]]} />
+        {parts && characters! > 0 && (
+          <ul aria-label="What the saved characters are" className="mt-4 space-y-2.5">
+            {parts.map(([name, count]) => (
+              <li key={name}>
+                <p className="flex justify-between gap-3 text-[0.8125rem]">
+                  <span>{name}</span>
+                  <span className="nb-muted font-mono tabular-nums">{count.toLocaleString()}</span>
+                </p>
+                <div aria-hidden="true" className="mt-1 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--nb-sunken)' }}>
+                  <div className="h-full rounded-full" style={{ width: `${(count / characters!) * 100}%`, background: 'var(--nb-accent)' }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-4 text-[0.8125rem]">
+          Recordings are kept separately: {recordings.entries.length} of {MAX_RECORDINGS}, {formatDurationMs(recordedMs)} in total.
+        </p>
         <p className="nb-muted mt-2 text-[0.8125rem] leading-relaxed">Counted exactly. Browsers do not say reliably how much space is left.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className="nb-btn nb-btn-small" onClick={() => onNavigate('history')}>

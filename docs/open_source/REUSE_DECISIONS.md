@@ -9,6 +9,8 @@
 | Threshold from running mean and spread | Chords-Python `eog.py` | Written again only as a **comparison method** in the benchmark. Not used in the app because it made far more false commands | `scripts/bench.ts` |
 | Blink width at half height | Blink-Data-Analysis; standard feature | Own interpolation; one of the guards against odd shapes | `src/engine/streamingRecognizer.ts` |
 | Pass bands for EOG | NeuroKit2 `eog_clean` variants | Checked our 20 Hz limit against them | [ALGORITHM_COMPARISON](../research/ALGORITHM_COMPARISON.md) |
+| Settings of the Signal Visualizer and FFT Visualizer | Chords-Web (no licence, revision 8646211) | Facts only: time windows, filter cutoffs, what is shown. Own calculation, with a window function, units and missing samples handled differently | `src/dsp/`, `src/components/visualizer/` |
+| Averaged spectrum | Welch's published method | Written from the formulas and checked against known tones and noise | `src/dsp/spectrum.ts` |
 | Longer first step, limited repeats while scanning | AsTeRICS AAC options (AGPL-3.0) | Principle only; own scanner | `src/utils/communications.ts` |
 | Suggestions and undo reachable by the same input | OptiKey, AsTeRICS AAC | Principle only | `src/components/WriteModeView.tsx` |
 | Source, processing and output kept apart | AsTeRICS | Principle only | `src/engine/` |
@@ -20,6 +22,14 @@
 - **OptiKey, AsTeRICS AAC, both firmware projects:** GPL or AGPL. Copying would put those terms on NeuroBridge.
 - **Iris dwell selection:** legally fine, technically wrong here. Dwell needs to know where someone looks. Two-channel EOG as used here tells which way the eyes jumped.
 - **OpenBCI, AsTeRICS code:** other hardware, and a framework much larger than the need.
+
+- **Radix, shadcn/ui:** the app already has accessible dialogs, menus and switches built on native elements.
+- **Recharts:** redraws SVG elements for every sample. The signal needs one canvas.
+- **webgl-plot:** MIT and compatible. Six inputs over ten seconds are drawn fast enough on an ordinary canvas.
+- **React Three Fiber, Drei:** MIT and compatible, but there are two scenes with one canvas each. Three.js alone does that with less code to load.
+- **postprocessing (pmndrs):** version 6.39.6 asks for a Three.js older than the one used. Three.js brings its own glow.
+- **3D models of a brain:** none was used. The shape is calculated in `src/three/brain.ts`, so there is no foreign model and no scan of a person.
+- **React Bits:** its Commons Clause limits commercial use. Nothing was copied.
 
 ## Adding third-party code later
 

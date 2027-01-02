@@ -2,6 +2,8 @@
 
 For beginners. **No electrodes on anyone and no electrode cables in the board.** Do not flash the board to clear an error. One real board has been connected so far. On 2026-12-25 three attempts ended with "Device not identified": first nothing was received, then twice only the start message of the chip, `ESP-ROM:esp32c6-20220919`. About 16 minutes later it worked. What was changed in between was not recorded, so it is not known which remedy helped. On 2026-12-27 it connected at once.
 
+**Quickest way:** `npm.cmd run usb -- --watch` in the project folder shows whether a socket notices the board, and what to do next. [How to read it](USB_DETECTION_DIAGNOSIS.md#2-the-diagnosis-tool). The same look is in the app: **Hardware Centre**, **Connection check**. It names the step that fails and what to do.
+
 ## Two questions, in this order
 
 1. **Does Windows see the board?** Part A. If not, NeuroBridge cannot see it either.

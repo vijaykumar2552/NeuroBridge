@@ -1,0 +1,9 @@
+{
+  "format": "neurobridge-request",
+  "version": 1,
+  "contractVersion": "1.1.0",
+  "requestId": "0b6a5c1d-7f0e-4c53-9a51-2f4f6f0c1a01",
+  "operation": "contract.describe",
+  "sentAt": "2027-01-01T09:30:00.000Z",
+  "payload": {}
+}

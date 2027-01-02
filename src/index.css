@@ -37,48 +37,83 @@
  * Design tokens. Components use these names, never raw colours, so every theme
  * is one block of values. Text pairs meet WCAG AA (4.5:1) on their surface.
  *
- * Surfaces, back to front: sunken < bg < surface < control.
- * Spacing follows the 4 px scale of Tailwind. Radii: 6 (small), 8 (controls), 12 (panels).
+ * Meaning of the hues: blue = active or selected, green = healthy or connected,
+ * amber = caution or simulated, red = problem or recording. Cyan and violet belong
+ * to the two signal channels; that pair was checked for colour-blind readers.
+ *
+ * Surfaces, back to front: sunken < bg < surface < control. "plot" is the ground of every chart.
+ * Spacing follows the 4 px scale of Tailwind. Radii: 7 (small), 10 (controls), 16 (panels).
  */
 :root {
   color-scheme: light;
-  --nb-bg: #f2f5f9;
+  --nb-bg: #f4f7fc;
   --nb-surface: #ffffff;
-  --nb-control: #f6f8fb;
-  --nb-sunken: #eaeff5;
-  --nb-line: #d7dfe9;
-  --nb-control-line: #c3cedb;
-  --nb-line-strong: #72839a;
-  --nb-grid: #e6ebf2;
-  --nb-ink: #0e1a2b;
-  --nb-muted: #4a5a70;
-  --nb-accent: #0c7168;
-  --nb-accent-hover: #0a5b55;
+  --nb-control: #f6f9fd;
+  --nb-sunken: #eaf0f9;
+  --nb-plot: #f8fafe;
+  --nb-line: #dbe3ef;
+  --nb-control-line: #c5d0e2;
+  --nb-line-strong: #6c7d99;
+  --nb-grid: #e6ecf6;
+  --nb-ink: #172438;
+  --nb-muted: #52617a;
+  --nb-accent: #326bdb;
+  --nb-accent-hover: #2659c0;
   --nb-on-accent: #ffffff;
-  --nb-accent-soft: #dcf1ee;
-  --nb-accent-ink: #0a5b55;
+  --nb-accent-soft: #e4edfd;
+  --nb-accent-ink: #1f4fb0;
+  --nb-ok: #0b6b5f;
+  --nb-ok-soft: #dcf4f0;
+  --nb-violet: #5a3cb4;
+  --nb-violet-soft: #eeeafc;
   --nb-warn: #84480a;
-  --nb-warn-soft: #fcf2dc;
+  --nb-warn-soft: #fdf2da;
   --nb-bad: #b42318;
   --nb-bad-hover: #8f1a11;
-  --nb-bad-soft: #fcebe9;
+  --nb-bad-soft: #fdebe9;
   --nb-on-bad: #ffffff;
-  --nb-channel-h: #0c7168;
-  --nb-channel-v: #2456c9;
-  --nb-radius: 12px;
-  --nb-radius-sm: 8px;
-  --nb-shadow: 0 1px 2px rgb(14 26 43 / 0.05), 0 1px 1px rgb(14 26 43 / 0.03);
-  --nb-shadow-lift: 0 2px 4px rgb(14 26 43 / 0.05), 0 10px 24px -8px rgb(14 26 43 / 0.16);
-  --nb-shadow-raised: 0 24px 64px -12px rgb(14 26 43 / 0.32);
-  --nb-key-shadow: 0 1px 0 #c3cedb;
+  --nb-channel-h: #0b8ba3;
+  --nb-channel-v: #7a58dc;
+  /* The inputs of a source, always in this order. The first two are the eye channels. */
+  --nb-in-1: #0b8ba3;
+  --nb-in-2: #7a58dc;
+  --nb-in-3: #0f8a57;
+  --nb-in-4: #c2570c;
+  --nb-in-5: #c93a80;
+  --nb-in-6: #326bdb;
+  --nb-radius: 16px;
+  --nb-radius-sm: 10px;
+  --nb-radius-xs: 7px;
+  --nb-shadow: 0 1px 2px rgb(16 27 48 / 0.05), 0 6px 20px -10px rgb(16 27 48 / 0.12);
+  --nb-shadow-lift: 0 2px 4px rgb(16 27 48 / 0.05), 0 18px 36px -14px rgb(50 107 219 / 0.28);
+  --nb-shadow-raised: 0 24px 64px -12px rgb(16 27 48 / 0.34);
+  --nb-key-shadow: 0 1px 0 #c5d0e2, 0 2px 4px -2px rgb(11 21 48 / 0.14);
+  /* Light on the upper edge of panels and buttons. Never carries information. */
+  --nb-sheen: linear-gradient(180deg, rgb(255 255 255 / 0), rgb(255 255 255 / 0));
+  --nb-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0));
+  --nb-key-light: none;
+  --nb-lamp: rgb(50 107 219 / 0.06);
+  --nb-glow-a: rgb(50 107 219 / 0.08);
+  --nb-glow-b: rgb(146 117 232 / 0.07);
+  --nb-glow-c: rgb(39 197 217 / 0.09);
   /* Motion: fast = feedback, medium = something moves, slow = something large appears. */
   --nb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --nb-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
   --nb-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --nb-fast: 120ms;
   --nb-medium: 200ms;
   --nb-slow: 280ms;
   /* Smallest height of compact controls. Fingers and narrow windows get the full 44 px. */
   --nb-target: 36px;
+  /* The navigation. Navy in both themes. */
+  --nb-nav: #15243a;
+  --nb-nav-ink: var(--nb-ink);
+  --nb-nav-quiet: var(--nb-muted);
+  /* Width of the navigation beside the page. */
+  --nb-side: 16.5rem;
+}
+html[data-sidebar="collapsed"] {
+  --nb-side: 4.75rem;
 }
 @media (pointer: coarse), (max-width: 1023px) {
   :root {
@@ -88,39 +123,59 @@
 
 .dark {
   color-scheme: dark;
-  --nb-bg: #0a0f18;
-  --nb-surface: #111926;
-  --nb-control: #1a2535;
-  --nb-sunken: #070c14;
-  --nb-line: #202c3e;
-  --nb-control-line: #2c3b51;
-  --nb-line-strong: #6b7e98;
-  --nb-grid: #162030;
-  --nb-ink: #e9eff7;
-  --nb-muted: #a3b2c6;
-  --nb-accent: #38d2c0;
-  --nb-accent-hover: #6ae4d5;
-  --nb-on-accent: #03201d;
-  --nb-accent-soft: #0f2d35;
-  --nb-accent-ink: #7fe8da;
-  --nb-warn: #f5c869;
-  --nb-warn-soft: #2a2213;
-  --nb-bad: #ff9c92;
-  --nb-bad-hover: #ffb8b1;
-  --nb-bad-soft: #33181d;
-  --nb-on-bad: #2a0b08;
-  --nb-channel-h: #38d2c0;
-  --nb-channel-v: #86b3ff;
-  --nb-shadow: inset 0 1px 0 rgb(255 255 255 / 0.025);
-  --nb-shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 12px 28px -10px rgb(0 0 0 / 0.7);
-  --nb-shadow-raised: 0 24px 64px -8px rgb(0 0 0 / 0.75);
-  --nb-key-shadow: 0 1px 0 #060a11;
+  --nb-bg: #101b30;
+  --nb-surface: #192a44;
+  --nb-control: #22365a;
+  --nb-sunken: #0d1728;
+  --nb-plot: #0d1728;
+  --nb-line: #2a3d5e;
+  --nb-control-line: #3a5078;
+  --nb-line-strong: #7d90b2;
+  --nb-grid: #17243b;
+  --nb-ink: #eef3fc;
+  --nb-muted: #a9b8d0;
+  --nb-nav-ink: #d5dff0;
+  --nb-nav-quiet: #9fb0cb;
+  --nb-accent: #326bdb;
+  --nb-accent-hover: #2659c0;
+  --nb-on-accent: #ffffff;
+  --nb-accent-soft: #1d3a70;
+  --nb-accent-ink: #a3c3ff;
+  --nb-ok: #4fdcb8;
+  --nb-ok-soft: #123a3c;
+  --nb-violet: #c6b6ff;
+  --nb-violet-soft: #2d2c5c;
+  --nb-warn: #f7c65c;
+  --nb-warn-soft: #3a3222;
+  --nb-bad: #ff9f99;
+  --nb-bad-hover: #ffb8b3;
+  --nb-bad-soft: #452836;
+  --nb-on-bad: #2a0808;
+  --nb-channel-h: #1fabc0;
+  --nb-channel-v: #9275e8;
+  --nb-in-1: #1fabc0;
+  --nb-in-2: #9275e8;
+  --nb-in-3: #2aa871;
+  --nb-in-4: #e27a3f;
+  --nb-in-5: #e0639f;
+  --nb-in-6: #6f97f5;
+  --nb-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 12px 32px -20px rgb(0 0 0 / 0.9);
+  --nb-shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 18px 40px -16px rgb(50 107 219 / 0.5);
+  --nb-shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 28px 72px -8px rgb(0 0 0 / 0.8);
+  --nb-key-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 0 #0b1424;
+  --nb-sheen: linear-gradient(180deg, rgb(148 178 255 / 0.045), rgb(148 178 255 / 0) 9rem);
+  --nb-key-light: linear-gradient(180deg, rgb(150 185 255 / 0.1), rgb(150 185 255 / 0) 60%);
+  --nb-lamp: rgb(96 150 255 / 0.1);
+  --nb-glow-a: rgb(50 107 219 / 0.16);
+  --nb-glow-b: rgb(146 117 232 / 0.1);
+  --nb-glow-c: rgb(39 197 217 / 0.08);
 }
 
 /* High contrast (7:1 text). The slate overrides also cover utility classes. */
 html[data-contrast="high"] {
   --nb-bg: #ffffff;
   --nb-sunken: #ffffff;
+  --nb-plot: #ffffff;
   --nb-control: #ffffff;
   --nb-line: #3d4955;
   --nb-control-line: #000000;
@@ -128,9 +183,21 @@ html[data-contrast="high"] {
   --nb-grid: #d5dbe1;
   --nb-ink: #000000;
   --nb-muted: #26313b;
-  --nb-accent: #004f49;
-  --nb-accent-hover: #003a35;
-  --nb-accent-ink: #003a35;
+  --nb-accent: #0b3bb0;
+  --nb-accent-hover: #062a85;
+  --nb-accent-ink: #062a85;
+  --nb-ok: #054a2d;
+  --nb-violet: #42208f;
+  --nb-channel-h: #075f75;
+  --nb-channel-v: #5a2fc0;
+  --nb-in-1: #075f75;
+  --nb-in-2: #5a2fc0;
+  --nb-in-3: #0b5d3b;
+  --nb-in-4: #8a3a06;
+  --nb-in-5: #98205c;
+  --nb-in-6: #1747c4;
+  --nb-gloss: none;
+  --nb-lamp: transparent;
   --nb-warn: #5c3000;
   --nb-bad: #8a0f06;
   --color-slate-200: #3d4955;
@@ -144,6 +211,7 @@ html.dark[data-contrast="high"] {
   --nb-bg: #000000;
   --nb-surface: #000000;
   --nb-sunken: #000000;
+  --nb-plot: #000000;
   --nb-control: #000000;
   --nb-line: #b7c4d0;
   --nb-control-line: #ffffff;
@@ -151,9 +219,22 @@ html.dark[data-contrast="high"] {
   --nb-grid: #2b333b;
   --nb-ink: #ffffff;
   --nb-muted: #e2eaf1;
-  --nb-accent: #5ff5e1;
-  --nb-accent-hover: #a5fff3;
-  --nb-accent-ink: #a5fff3;
+  --nb-accent: #8fb8ff;
+  --nb-accent-hover: #c2d8ff;
+  --nb-on-accent: #000a24;
+  --nb-accent-ink: #c2d8ff;
+  --nb-ok: #7df5bd;
+  --nb-violet: #dcd0ff;
+  --nb-channel-h: #4fdcf7;
+  --nb-channel-v: #c4b1ff;
+  --nb-in-1: #4fdcf7;
+  --nb-in-2: #c4b1ff;
+  --nb-in-3: #6ee7a8;
+  --nb-in-4: #ffb27a;
+  --nb-in-5: #ff9ccb;
+  --nb-in-6: #9cc0ff;
+  --nb-sheen: none;
+  --nb-lamp: transparent;
   --nb-warn: #ffe08a;
   --nb-bad: #ffc2bc;
   --color-slate-300: #ffffff;
@@ -165,7 +246,13 @@ html.dark[data-contrast="high"] {
 
 @layer components {
   .nb-card {
-    background: var(--nb-surface);
+    /* A long name inside is cut, it never widens the page. */
+    min-width: 0;
+    /* The first layer is the light under the mouse. It stays outside until src/motion.ts moves it. */
+    background:
+      radial-gradient(17rem circle at var(--mx, -20rem) var(--my, -20rem), var(--nb-lamp), transparent 70%),
+      var(--nb-sheen),
+      var(--nb-surface);
     border: 1px solid var(--nb-line);
     border-radius: var(--nb-radius);
     box-shadow: var(--nb-shadow);
@@ -181,11 +268,21 @@ html.dark[data-contrast="high"] {
     .nb-card-action:hover {
       border-color: var(--nb-accent);
       box-shadow: var(--nb-shadow-lift);
-      transform: translateY(-2px);
+      transform: perspective(60rem) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px);
     }
   }
+  /* Glass over a picture. The ground stays dark enough for the text without the blur. */
+  .nb-card-glass {
+    background:
+      radial-gradient(17rem circle at var(--mx, -20rem) var(--my, -20rem), rgb(96 150 255 / 0.22), transparent 70%),
+      linear-gradient(160deg, rgb(150 185 255 / 0.13), rgb(150 185 255 / 0.02) 55%),
+      rgb(16 27 48 / 0.78);
+    border-color: rgb(140 175 255 / 0.26);
+    box-shadow: inset 0 1px 0 rgb(200 220 255 / 0.16), 0 24px 48px -28px rgb(0 0 0 / 0.9);
+    backdrop-filter: blur(14px) saturate(1.3);
+  }
   .nb-card-action:active {
-    transform: translateY(0);
+    transform: scale(0.99);
   }
   .nb-btn {
     min-width: var(--nb-target);
@@ -231,13 +328,14 @@ html.dark[data-contrast="high"] {
     color: var(--nb-accent-ink);
   }
   .nb-btn-primary {
-    background: var(--nb-accent);
+    background: var(--nb-gloss) var(--nb-accent);
     border-color: var(--nb-accent);
     color: var(--nb-on-accent);
+    box-shadow: 0 8px 20px -12px var(--nb-accent);
   }
   @media (hover: hover) {
     .nb-btn-primary:hover:not(:disabled) {
-      background: var(--nb-accent-hover);
+      background: var(--nb-gloss) var(--nb-accent-hover);
       border-color: var(--nb-accent-hover);
     }
   }
@@ -255,6 +353,13 @@ html.dark[data-contrast="high"] {
   .nb-btn-quiet {
     border-color: transparent;
     background: transparent;
+  }
+  /* Only a symbol. Its name is in aria-label and in the tooltip. */
+  .nb-btn-icon {
+    min-height: var(--nb-target);
+    width: var(--nb-target);
+    padding: 0;
+    flex-shrink: 0;
   }
   .nb-btn-small {
     min-height: var(--nb-target);
@@ -285,6 +390,322 @@ html.dark[data-contrast="high"] {
   .nb-muted {
     color: var(--nb-muted);
   }
+  /* The symbol of a card or an entry on its own small ground. */
+  .nb-icon {
+    display: inline-flex;
+    width: 2.125rem;
+    height: 2.125rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--nb-radius-sm);
+    background: var(--nb-accent-soft);
+    color: var(--nb-accent-ink);
+  }
+  .nb-icon-large {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 14px;
+  }
+  .nb-icon-solid {
+    background: var(--nb-gloss) var(--nb-accent);
+    color: var(--nb-on-accent);
+  }
+  .nb-tone-ok { background: var(--nb-ok-soft); color: var(--nb-ok); }
+  .nb-tone-warn { background: var(--nb-warn-soft); color: var(--nb-warn); }
+  .nb-tone-bad { background: var(--nb-bad-soft); color: var(--nb-bad); }
+  .nb-tone-violet { background: var(--nb-violet-soft); color: var(--nb-violet); }
+  .nb-tone-idle { background: var(--nb-sunken); color: var(--nb-muted); }
+
+  /* A short state in words. Its symbol or dot repeats it, colour only supports it. */
+  .nb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.1875rem 0.5625rem;
+    border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  /* One measured value. */
+  .nb-stat {
+    min-width: 0;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--nb-line);
+    border-radius: var(--nb-radius-sm);
+    background: var(--nb-sunken);
+  }
+
+  /* A part of a card that lies lower than it. */
+  .nb-well {
+    border: 1px solid var(--nb-line);
+    border-radius: 12px;
+    background: var(--nb-sunken);
+  }
+
+  /*
+   * Every tick box. It stays a real checkbox: only its look is ours. The tick is drawn from left to right.
+   * `--own` is the colour of what it switches, for example of an input. Forced colours get the box of the system.
+   */
+  input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+    margin: 0;
+    border: 1.5px solid var(--nb-line-strong);
+    border-radius: 5px;
+    background: var(--nb-surface);
+    color: var(--nb-on-accent);
+    cursor: inherit;
+    transition:
+      background-color var(--nb-medium) var(--nb-ease),
+      border-color var(--nb-medium) var(--nb-ease),
+      box-shadow var(--nb-medium) var(--nb-ease),
+      transform var(--nb-fast) var(--nb-ease);
+  }
+  input[type="checkbox"]::before {
+    content: "";
+    width: 0.8rem;
+    height: 0.8rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 8.6l3.4 3.4 7-7.6'/%3E%3C/svg%3E") center / contain no-repeat;
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path var(--nb-medium) var(--nb-ease);
+  }
+  input[type="checkbox"]:checked {
+    border-color: var(--own, var(--nb-accent));
+    background: var(--own, var(--nb-accent));
+  }
+  input[type="checkbox"]:checked::before {
+    clip-path: inset(0);
+  }
+  input[type="checkbox"]:active:not(:disabled) {
+    transform: scale(0.88);
+  }
+  input[type="checkbox"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  @media (hover: hover) {
+    label:hover > input[type="checkbox"]:not(:disabled) {
+      border-color: var(--own, var(--nb-accent));
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--own, var(--nb-accent)) 18%, transparent);
+    }
+  }
+  /* On the colour of an input, the tick has the colour of the panel: that is readable in every theme. */
+  .nb-input-switch > input[type="checkbox"] {
+    color: var(--nb-surface);
+  }
+  @media (forced-colors: active) {
+    input[type="checkbox"] {
+      appearance: auto;
+    }
+    input[type="checkbox"]::before {
+      content: none;
+    }
+  }
+
+  /* A message in the page: a coloured edge and symbol say what kind it is, the words stay in the colour of text. */
+  .nb-notice {
+    --tone: var(--nb-line-strong);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--tone) 38%, var(--nb-line));
+    border-radius: 12px;
+    background:
+      linear-gradient(100deg, color-mix(in srgb, var(--tone) 13%, transparent), color-mix(in srgb, var(--tone) 4%, transparent) 55%),
+      var(--nb-surface);
+    color: var(--nb-ink);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  /* On white, a tint of the dark tones would look like dust. These are the soft colours of the theme. */
+  html:not(.dark) .nb-notice {
+    --soft: var(--nb-accent-soft);
+    background: linear-gradient(100deg, var(--soft), color-mix(in srgb, var(--soft) 40%, var(--nb-surface)) 60%);
+  }
+  html:not(.dark) .nb-notice[data-tone='warn'] { --soft: var(--nb-warn-soft); }
+  html:not(.dark) .nb-notice[data-tone='bad'] { --soft: var(--nb-bad-soft); }
+  html:not(.dark) .nb-notice[data-tone='ok'] { --soft: var(--nb-ok-soft); }
+  .nb-notice::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--tone);
+  }
+  .nb-notice-icon {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-block: -0.15rem;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    color: var(--tone);
+  }
+  html[data-contrast="high"] .nb-notice {
+    border: 2px solid var(--tone);
+    background: var(--nb-surface);
+  }
+
+  /* A checkbox that looks like a key of an instrument. The whole of it can be pressed. */
+  .nb-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--nb-target);
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--nb-control-line);
+    border-radius: var(--nb-radius-sm);
+    background: var(--nb-control);
+    color: var(--nb-muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--nb-fast),
+      border-color var(--nb-fast),
+      color var(--nb-fast);
+  }
+  .nb-toggle:has(:checked) {
+    border-color: color-mix(in srgb, var(--own, var(--nb-accent)) 60%, var(--nb-control-line));
+    background: color-mix(in srgb, var(--own, var(--nb-accent)) 9%, var(--nb-control));
+    color: var(--nb-ink);
+  }
+  .nb-toggle:has(:focus-visible) {
+    outline: 3px solid var(--nb-accent-ink);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .nb-toggle:hover {
+      border-color: var(--nb-accent);
+    }
+  }
+
+  /* A row of facts above a chart, like the head of an instrument. */
+  .nb-readout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--nb-line);
+    border-radius: 12px;
+    background: var(--nb-sunken);
+  }
+  .nb-readout > * {
+    min-width: 0;
+    padding: 0.625rem 0.875rem;
+    /* Drawn by the fields, so that an unused place in the last row stays plain. */
+    box-shadow: 0 0 0 1px var(--nb-line);
+  }
+
+  .nb-popover {
+    border: 1px solid var(--nb-control-line);
+    border-radius: var(--nb-radius);
+    background: var(--nb-surface);
+    box-shadow: var(--nb-shadow-raised);
+  }
+
+  /* The welcome panel with its picture. The ground has the colour of the 3D picture. */
+  .nb-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 22px;
+    background: linear-gradient(118deg, #101b30 20%, #15243a 58%, #233f7c) #101b30;
+    color: var(--nb-ink);
+  }
+  .nb-hero.dark {
+    border-color: rgb(120 160 255 / 0.24);
+    box-shadow: inset 0 1px 0 rgb(200 220 255 / 0.1), 0 40px 80px -48px rgb(50 107 219 / 0.55);
+  }
+  .nb-hero-text {
+    position: relative;
+    display: flex;
+    min-height: clamp(15rem, 34vw, 23rem);
+    max-width: 30rem;
+    flex-direction: column;
+    justify-content: center;
+    /* The picture beside it can be turned with the mouse. */
+    pointer-events: none;
+  }
+  .nb-hero-text > * > * {
+    pointer-events: auto;
+  }
+  .nb-stage {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+  .nb-stage > canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: pan-y;
+    transition: opacity 700ms ease-out;
+  }
+  .nb-stage > canvas:active {
+    cursor: grabbing;
+  }
+  /* Darkens the side of the text, whatever the picture shows there. */
+  .nb-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgb(16 27 48 / 0.92), rgb(16 27 48 / 0.55) 34%, transparent 56%);
+  }
+  .nb-stage-still {
+    position: absolute;
+    top: 3%;
+    right: 4%;
+    width: min(46%, 34rem);
+    transition: opacity 500ms ease-out;
+  }
+  @media (max-width: 767px) {
+    .nb-stage {
+      bottom: auto;
+      height: 23rem;
+    }
+    .nb-hero-text {
+      justify-content: flex-end;
+      min-height: 23rem;
+    }
+    .nb-stage-still {
+      top: 1rem;
+      right: 50%;
+      width: min(80%, 17rem);
+      translate: 50% 0;
+    }
+    .nb-stage::after {
+      background: linear-gradient(180deg, transparent 5rem, rgb(16 27 48 / 0.8) 13rem, #101b30);
+    }
+  }
+  .nb-stage-note {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-left: 0.75rem;
+    border-radius: 999px;
+    background: rgb(16 27 48 / 0.78);
+    color: var(--nb-muted);
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+
   .nb-kbd {
     display: inline-block;
     min-width: 1.375rem;
@@ -299,11 +720,11 @@ html.dark[data-contrast="high"] {
     text-align: center;
   }
   .nb-key {
-    min-height: 56px;
+    min-height: 58px;
     padding: 0.25rem;
     border: 1px solid var(--nb-control-line);
-    border-radius: var(--nb-radius-sm);
-    background: var(--nb-control);
+    border-radius: 10px;
+    background: var(--nb-key-light) var(--nb-control);
     color: var(--nb-ink);
     box-shadow: var(--nb-key-shadow);
     font-size: 1.1875rem;
@@ -326,8 +747,9 @@ html.dark[data-contrast="high"] {
   }
   /* Word suggestions and actions look different from letters. */
   .nb-key-word {
-    background: transparent;
-    border-color: var(--nb-line-strong);
+    background: var(--nb-violet-soft);
+    color: var(--nb-violet);
+    border-color: color-mix(in srgb, var(--nb-violet) 45%, transparent);
     border-radius: 999px;
     box-shadow: none;
     min-height: 48px;
@@ -341,6 +763,10 @@ html.dark[data-contrast="high"] {
      but stays one row for scanning, so the number of steps is the same everywhere. */
   .nb-keyboard {
     container-type: inline-size;
+    background:
+      radial-gradient(60% 40% at 50% 0%, var(--nb-glow-a), transparent),
+      radial-gradient(50% 40% at 50% 100%, var(--nb-glow-b), transparent),
+      var(--nb-surface);
   }
   .nb-keys {
     display: grid;
@@ -429,6 +855,7 @@ html.dark[data-contrast="high"] {
     grid-template-columns: 1.25fr repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--nb-line);
     background: var(--nb-surface);
+    box-shadow: 0 -12px 32px -20px rgb(4 8 20 / 0.5);
   }
   .nb-tabbar button {
     position: relative;
@@ -537,6 +964,36 @@ html {
     scroll-margin-top: 4.5rem;
   }
 }
+/* Reading aloud moves the page along with the text. The button that stops it must never leave the screen.
+   --nb-head and --nb-reader-bar are the measured heights of the page header and of this bar. */
+.nb-reader-bar[data-stays] {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+}
+@media (min-width: 768px) and (min-height: 641px) {
+  .nb-reader-bar[data-stays] {
+    top: var(--nb-head, var(--nb-top));
+  }
+}
+/* The waves keep away from the words beside the button. */
+.nb-reader-bar .nb-wave {
+  mask-image: linear-gradient(90deg, transparent 55%, #000 85%);
+}
+@media (max-width: 639px) {
+  .nb-reader-bar .nb-wave {
+    display: none;
+  }
+}
+.nb-sentence {
+  /* With very large text the page header is higher than --nb-top. */
+  scroll-margin-top: calc(var(--nb-reader-bar, 6rem) + max(0px, var(--nb-head, 0px) - var(--nb-top)));
+}
+@media (max-width: 767px), (max-height: 640px) {
+  .nb-sentence {
+    scroll-margin-top: var(--nb-reader-bar, 6rem);
+  }
+}
 /* Names of keys on a keyboard, where there is none. */
 @media (pointer: coarse) and (hover: none) {
   .nb-needs-keyboard {
@@ -544,17 +1001,269 @@ html {
   }
 }
 
-/* Main navigation: every entry visible on a laptop without scrolling. */
+/* Main navigation. */
 .nb-nav-item {
-  min-height: max(42px, var(--nb-target));
+  min-height: max(40px, var(--nb-target));
 }
-@media (min-width: 1024px) and (max-height: 860px) and (pointer: fine) {
+.nb-nav-heading {
+  color: var(--nb-nav-quiet);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.nb-nav-fold,
+.nb-nav-more {
+  display: flex;
+  width: 100%;
+  min-height: max(32px, var(--nb-target));
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: color var(--nb-fast);
+}
+.nb-nav-more {
+  gap: 0.75rem;
+  color: var(--nb-nav-quiet);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.nb-nav-fold:hover,
+.nb-nav-more:hover {
+  color: var(--nb-ink);
+}
+.nb-side-find,
+.nb-source-state {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.625rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--nb-control) 55%, var(--nb-nav));
+  color: var(--nb-nav-ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: border-color var(--nb-fast), background-color var(--nb-fast);
+}
+.nb-source-state {
+  padding: 0.375rem 0.625rem 0.375rem 0.375rem;
+}
+@media (hover: hover) {
+  :is(.nb-side-find, .nb-source-state):hover {
+    border-color: var(--nb-channel-h);
+    background: var(--nb-control);
+  }
+}
+/* Tighter on a usual laptop, so that the list needs little scrolling. */
+@media (min-width: 1024px) and (max-height: 1010px) and (pointer: fine) {
   .nb-nav-item {
-    min-height: 37px;
+    min-height: 36px;
+  }
+  .nb-nav-fold,
+  .nb-nav-more {
+    min-height: 28px;
   }
   .nb-nav-groups > * + * {
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
   }
+  .nb-side-foot {
+    padding-block: 0.5rem;
+  }
+  .nb-side-foot > * + * {
+    margin-top: 0.25rem;
+  }
+}
+
+/* Cards of different heights, side by side without holes. */
+.nb-columns {
+  columns: 22rem 3;
+  column-gap: 1rem;
+}
+.nb-columns > * {
+  margin-bottom: 1rem;
+  break-inside: avoid;
+}
+.nb-columns > :only-child {
+  column-span: all;
+}
+
+/* A ready phrase, large enough for an unsteady hand. */
+.nb-phrase {
+  width: 100%;
+  min-height: 60px;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: 14px;
+  background: var(--nb-control);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--nb-fast), background-color var(--nb-fast), transform var(--nb-fast) var(--nb-ease);
+}
+@media (hover: hover) {
+  .nb-phrase:hover {
+    border-color: var(--nb-accent);
+    background: var(--nb-accent-soft);
+  }
+}
+.nb-phrase:active {
+  transform: scale(0.985);
+}
+
+/* One answer of the search. */
+.nb-find {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.75rem 0.375rem 0.5rem;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color var(--nb-fast);
+}
+.nb-find:is(:hover, :focus-visible) {
+  background: var(--nb-accent-soft);
+}
+.nb-star[aria-pressed="true"] {
+  border-color: transparent;
+  background: none;
+  color: var(--nb-warn);
+}
+
+/* The symbol of the screen that was just opened is drawn once, line by line. */
+.nb-icon-draw > * {
+  animation: nb-icon-draw 620ms var(--nb-ease) backwards;
+}
+.nb-icon-draw > :nth-child(2) { animation-delay: 60ms; }
+.nb-icon-draw > :nth-child(3) { animation-delay: 110ms; }
+.nb-icon-draw > :nth-child(n + 4) { animation-delay: 150ms; }
+@keyframes nb-icon-draw {
+  from { stroke-dasharray: 70 70; stroke-dashoffset: 70; }
+  to { stroke-dasharray: 70 70; stroke-dashoffset: 0; }
+}
+
+/* ---------- Another set of colours ---------- */
+
+html[data-recolour],
+html[data-recolour] *,
+html[data-recolour] *::before,
+html[data-recolour] *::after {
+  transition:
+    color 280ms ease,
+    background-color 280ms ease,
+    border-color 280ms ease,
+    fill 280ms ease,
+    stroke 280ms ease,
+    box-shadow 280ms ease,
+    transform var(--nb-medium) var(--nb-ease),
+    opacity var(--nb-medium) !important;
+}
+
+/* A choice shown as a small picture of its result. */
+.nb-tile {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.625rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: 14px;
+  background: var(--nb-control);
+  cursor: pointer;
+  transition:
+    border-color var(--nb-fast),
+    background-color var(--nb-fast),
+    box-shadow var(--nb-medium) var(--nb-ease),
+    transform var(--nb-fast) var(--nb-ease);
+}
+.nb-tile[aria-pressed='true'] {
+  border-color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--nb-accent);
+  color: var(--nb-accent-ink);
+}
+@media (hover: hover) {
+  .nb-tile:hover {
+    border-color: var(--nb-accent);
+  }
+}
+.nb-tile:active {
+  transform: scale(0.98);
+}
+.nb-tile-picture {
+  --a: #ffffff;
+  --b: #eaf0f9;
+  --c: #c5d0e2;
+  --d: #0b8ba3;
+  position: relative;
+  display: grid;
+  grid-template: 1fr 1.5fr / 26% 1fr 1fr;
+  gap: 5px;
+  height: 4.75rem;
+  overflow: hidden;
+  padding: 0 6px 6px 0;
+  border: 1px solid var(--c);
+  border-radius: 9px;
+  background: var(--b);
+}
+.nb-tile-picture[data-look='dark'],
+.nb-tile-picture[data-look='system']::after {
+  --a: #22365a;
+  --b: #101b30;
+  --c: #3a5078;
+  --d: #1fabc0;
+}
+.nb-tile-picture > i {
+  grid-row: 1 / 3;
+  background: var(--nb-nav);
+  border-right: 1px solid var(--c);
+}
+.nb-tile-picture > b {
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--a);
+  box-shadow: inset 0 0 0 1px var(--c);
+}
+.nb-tile-picture > svg {
+  grid-column: 2 / 4;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 4px;
+  background: var(--a);
+  box-shadow: inset 0 0 0 1px var(--c);
+  stroke: var(--d);
+}
+/* System: one half of each. */
+.nb-tile-picture[data-look='system']::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 50%;
+  background:
+    linear-gradient(var(--a), var(--a)) 6px 6px / calc(100% - 12px) 34% no-repeat,
+    linear-gradient(var(--a), var(--a)) 6px calc(100% - 6px) / calc(100% - 12px) 40% no-repeat,
+    var(--b);
+}
+
+/* How many settings of a section differ from the standard. */
+.nb-changed {
+  flex-shrink: 0;
+  min-width: 1.25rem;
+  padding: 0.1875rem 0.4375rem;
+  border-radius: 999px;
+  background: var(--nb-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nb-accent) 45%, transparent);
+  color: var(--nb-accent-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Fine lines between settings, never above the first or below the last. */
@@ -564,32 +1273,91 @@ html {
 
 /* ---------- Scanning ---------- */
 
+:root {
+  --nb-scan: var(--nb-accent);
+}
+.dark {
+  --nb-scan: #6d9dff;
+}
+html.dark[data-contrast="high"] {
+  --nb-scan: var(--nb-accent);
+}
+
 /* Thick frame and filled key, so the highlight never relies on colour alone. */
 .nb-scan-row {
-  outline: 3px solid var(--nb-accent);
+  outline: 3px solid var(--nb-scan);
   outline-offset: 3px;
   background: var(--nb-accent-soft);
 }
 /* The chosen row stays marked while its keys are scanned. */
 .nb-scan-held {
-  outline: 1px dashed var(--nb-accent);
+  outline: 1px dashed var(--nb-scan);
   outline-offset: 4px;
 }
 /* Colour changes at once: the highlight must never lag behind the real selection. */
 .nb-key.nb-scan-key,
 .nb-key.nb-scan-key:hover {
-  background: var(--nb-accent);
+  background: var(--nb-gloss) var(--nb-accent);
   border-color: var(--nb-accent);
   color: var(--nb-on-accent);
   transition: none;
 }
 /* Only this frame glides. It leads the eye to the next item and carries no state. */
 .nb-scan-frame {
-  border: 3px solid var(--nb-accent);
-  border-radius: 12px;
+  box-shadow: 0 0 26px -2px color-mix(in srgb, var(--nb-scan) 70%, transparent), inset 0 0 18px -8px var(--nb-scan);
+  border: 3px solid var(--nb-scan);
+  border-radius: 15px;
   margin: -6px;
   box-sizing: content-box;
   padding: 3px;
+}
+
+/* The time left runs out on the lower edge of the frame. */
+.nb-scan-frame > i {
+  position: absolute;
+  right: 14px;
+  bottom: -3px;
+  left: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--nb-ink);
+}
+/* Corners like those of a viewfinder. */
+.nb-scan-frame::before {
+  --arm: 14px;
+  content: "";
+  position: absolute;
+  inset: -9px;
+  background:
+    linear-gradient(var(--nb-channel-h) 0 0) 0 0 / var(--arm) 2px,
+    linear-gradient(var(--nb-channel-h) 0 0) 0 0 / 2px var(--arm),
+    linear-gradient(var(--nb-channel-h) 0 0) 100% 0 / var(--arm) 2px,
+    linear-gradient(var(--nb-channel-h) 0 0) 100% 0 / 2px var(--arm),
+    linear-gradient(var(--nb-channel-h) 0 0) 0 100% / var(--arm) 2px,
+    linear-gradient(var(--nb-channel-h) 0 0) 0 100% / 2px var(--arm),
+    linear-gradient(var(--nb-channel-h) 0 0) 100% 100% / var(--arm) 2px,
+    linear-gradient(var(--nb-channel-h) 0 0) 100% 100% / 2px var(--arm);
+  background-repeat: no-repeat;
+}
+html[data-contrast="high"] .nb-scan-frame {
+  box-shadow: none;
+}
+html[data-contrast="high"] .nb-scan-frame::before {
+  display: none;
+}
+/* The text of a chosen key on its way to the message. */
+.nb-chip-fly {
+  position: fixed;
+  z-index: 50;
+  padding: 0.375rem 0.75rem;
+  border-radius: 10px;
+  background: linear-gradient(140deg, #326bdb, #7a58dc);
+  color: #ffffff;
+  box-shadow: 0 0 28px -4px #4a6bff;
+  font-size: 1.125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 html[data-scan-highlight="strong"] .nb-scan-row {
@@ -635,9 +1403,93 @@ html[data-density="compact"] {
   animation-fill-mode: both;
 }
 
+@keyframes nb-ring {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 1; }
+}
+.nb-ring {
+  stroke-dasharray: 1;
+  animation: nb-ring linear both;
+}
+
+/* A question: light runs once around its frame when it appears. */
+@property --nb-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes nb-around {
+  from { --nb-angle: 0deg; opacity: 1; }
+  70% { opacity: 1; }
+  to { --nb-angle: 360deg; opacity: 0; }
+}
+.nb-ask {
+  position: relative;
+}
+.nb-ask::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  padding: 3px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--nb-angle), transparent 55%, var(--nb-channel-h) 80%, var(--nb-ink) 98%, transparent);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  animation: nb-around 1400ms var(--nb-ease);
+}
+
+/* Waves behind the controls of a voice that speaks. */
+.nb-voiced {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.nb-wave {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 5.5rem;
+  opacity: 0.7;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.15) 30%, #000 65%, transparent);
+  animation: nb-fade 400ms ease-out backwards;
+}
+@keyframes nb-roll {
+  to { transform: translateX(-50%); }
+}
+.nb-wave > svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  animation: nb-roll 5s linear infinite;
+}
+.nb-wave > :nth-child(2) { animation-duration: 8s; animation-direction: reverse; }
+.nb-wave > :nth-child(3) { animation-duration: 3.4s; }
+
+/* Parts further down come forward as they are scrolled into the window. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes nb-approach {
+      /* Never smaller, and moved by less than half a button: a click or tap during or just after
+         scrolling must still hit what it was aimed at. The lit edge carries the effect. */
+      from { transform: translateY(8px); border-color: var(--nb-accent); }
+    }
+    html:not([data-motion="reduced"], [data-effects="off"]) .nb-view > .nb-sweep + * > * [data-rise] {
+      animation: nb-approach var(--nb-ease) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
 /* ---------- Gliding selection marker (see src/motion.ts) ---------- */
 
 [data-glide] {
+  /* When the window gets narrower, the old width must not widen the page until the mark is placed anew. */
+  max-width: 100%;
   position: absolute;
   top: 0;
   left: 0;
@@ -664,7 +1516,7 @@ html[data-density="compact"] {
   to { opacity: 0; }
 }
 @keyframes nb-dialog-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  from { opacity: 0; transform: perspective(60rem) translateY(9px) rotateX(-5deg) scale(0.98); }
 }
 @keyframes nb-dialog-out {
   to { opacity: 0; transform: translateY(6px) scale(0.985); }
@@ -677,13 +1529,35 @@ html[data-density="compact"] {
   to { transform: translateX(-100%); }
 }
 
-/* A new screen arrives from top to bottom, which shows its reading order. */
-.nb-view > :first-child > * {
-  animation: nb-rise var(--nb-slow) var(--nb-ease) backwards;
+/* A new screen comes forward from top to bottom, which shows its reading order. The way is
+   short, so everything can be pressed from the first frame. */
+@keyframes nb-forward {
+  from { opacity: 0; transform: translateY(9px); }
 }
-.nb-view > :first-child > :nth-child(2) { animation-delay: 35ms; }
-.nb-view > :first-child > :nth-child(3) { animation-delay: 70ms; }
-.nb-view > :first-child > :nth-child(n + 4) { animation-delay: 100ms; }
+.nb-view > .nb-sweep + * > * {
+  animation: nb-forward 420ms var(--nb-spring) backwards;
+}
+.nb-view > .nb-sweep + * > :nth-child(2) { animation-delay: 45ms; }
+.nb-view > .nb-sweep + * > :nth-child(3) { animation-delay: 90ms; }
+.nb-view > .nb-sweep + * > :nth-child(n + 4) { animation-delay: 130ms; }
+
+/* One line of light runs over a new screen. */
+@keyframes nb-sweep {
+  from { transform: translateX(-60%); opacity: 1; }
+  to { transform: translateX(60%); opacity: 0; }
+}
+.nb-sweep {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 25;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 20%, var(--nb-channel-h), var(--nb-channel-v), transparent 80%);
+  opacity: 0;
+  pointer-events: none;
+  animation: nb-sweep 700ms var(--nb-ease);
+}
 
 .nb-rise {
   animation: nb-rise var(--nb-medium) var(--nb-ease) backwards;
@@ -699,6 +1573,16 @@ html[data-density="compact"] {
 .nb-section > :nth-child(2) { animation-delay: 25ms; }
 .nb-section > :nth-child(3) { animation-delay: 50ms; }
 .nb-section > :nth-child(n + 4) { animation-delay: 75ms; }
+
+/* A line that draws itself, for something completed. Its elements have pathLength={1}. */
+@keyframes nb-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.nb-draw {
+  stroke-dasharray: 1;
+  animation: nb-draw 420ms var(--nb-ease) backwards;
+}
 
 /* Draws attention to a newly recognised gesture, once. */
 @keyframes nb-arrive {
@@ -717,13 +1601,18 @@ html[data-density="compact"] {
   overscroll-behavior: contain;
   padding: clamp(1rem, 5vw, 1.5rem);
   border: 1px solid var(--nb-control-line);
-  border-radius: 14px;
+  border-radius: 20px;
   background: var(--nb-surface);
   color: var(--nb-ink);
   box-shadow: var(--nb-shadow-raised);
 }
+/* What is typed stays at its place while the answers below grow and shrink. */
+.nb-dialog-top {
+  margin-top: min(12dvh, 7rem);
+  max-height: calc(100dvh - min(12dvh, 7rem) - 1rem);
+}
 dialog.nb-dialog[open] {
-  animation: nb-dialog-in var(--nb-medium) var(--nb-ease);
+  animation: nb-dialog-in 320ms var(--nb-spring);
 }
 /* On short windows the whole menu scrolls, so the list is not squeezed by its lower part. */
 @media (max-height: 700px) {
@@ -754,6 +1643,7 @@ dialog.nb-drawer[open] {
 }
 dialog::backdrop {
   background: rgb(4 8 14 / 0.64);
+  backdrop-filter: blur(5px);
   animation: nb-fade var(--nb-medium) ease-out;
 }
 /* A picture of the closed dialog that fades away. The dialog itself is already gone. */
@@ -786,8 +1676,29 @@ dialog::backdrop {
 }
 .nb-skeleton {
   border-radius: var(--nb-radius-sm);
-  background: var(--nb-control);
-  animation: nb-pulse 1.4s ease-in-out 3;
+  background:
+    linear-gradient(100deg, transparent 32%, color-mix(in srgb, var(--nb-accent-ink) 14%, transparent) 50%, transparent 68%) 150% 0 / 220% 100% no-repeat,
+    var(--nb-control);
+  animation: nb-shimmer 1.5s ease-in-out 8;
+}
+@keyframes nb-shimmer {
+  from { background-position: 150% 0, 0 0; }
+  70%, to { background-position: -90% 0, 0 0; }
+}
+/* An empty grid with a level line. */
+.nb-skeleton-chart {
+  position: relative;
+  overflow: hidden;
+}
+.nb-skeleton-chart::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--nb-line-strong), var(--nb-line-strong)) 0 50% / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--nb-line) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(0deg, var(--nb-line) 0 1px, transparent 1px 20%);
+  opacity: 0.7;
 }
 
 /* ---------- Eye glyph: repeats a recognised movement once ---------- */
@@ -810,6 +1721,263 @@ dialog::backdrop {
 .nb-eye-right .nb-eye-pupil { animation: nb-eye-right 700ms var(--nb-ease); }
 .nb-eye-blink .nb-eye-lid { animation: nb-eye-blink 320ms ease-in-out; }
 .nb-eye-double_blink .nb-eye-lid { animation: nb-eye-blink 300ms ease-in-out 2; }
+
+/* ---------- Signs of activity: each runs only while something really happens ---------- */
+
+@keyframes nb-breathe {
+  50% { opacity: 0.35; }
+}
+/* Recording runs, or data arrives. Slow, far below any flashing limit. */
+.nb-live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: currentColor;
+  animation: nb-breathe 2.4s ease-in-out infinite;
+}
+@keyframes nb-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+/* The voice is speaking. Does not follow the sound, because the browser does not give it. */
+.nb-voice {
+  display: inline-flex;
+  height: 1.125rem;
+  align-items: center;
+  gap: 3px;
+}
+.nb-voice > i {
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  animation: nb-bar 900ms ease-in-out infinite;
+}
+.nb-voice > :nth-child(2) { animation-delay: -640ms; }
+.nb-voice > :nth-child(3) { animation-delay: -380ms; }
+.nb-voice > :nth-child(4) { animation-delay: -180ms; }
+@keyframes nb-turn {
+  to { rotate: 360deg; }
+}
+.nb-spin {
+  animation: nb-turn 1.1s linear infinite;
+}
+
+/* ---------- Device and calibration ---------- */
+
+.nb-link {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--nb-line);
+  border-radius: 14px;
+  background: radial-gradient(60% 120% at 50% 50%, color-mix(in srgb, currentColor 14%, transparent), transparent), var(--nb-sunken);
+  transition: color var(--nb-slow);
+}
+.nb-link-end {
+  display: flex;
+  width: 3.75rem;
+  height: 3.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid currentColor;
+  border-radius: 16px;
+  background: var(--nb-surface);
+}
+.nb-link-way {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 12px);
+}
+.nb-link-way[data-flow] {
+  background: currentColor;
+}
+.nb-link-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: var(--nb-surface);
+  translate: -50% -50%;
+}
+.nb-link-way[data-busy] > .nb-link-badge {
+  animation: nb-breathe 1.6s ease-in-out infinite;
+}
+.nb-link-way > i {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.nb-link-way > i::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 12px currentColor;
+}
+@keyframes nb-flow {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+.nb-link-way[data-flow] > i {
+  opacity: 1;
+  animation: nb-flow 1.8s linear infinite;
+}
+.nb-link-way[data-flow] > :nth-child(2) { animation-delay: -0.6s; }
+.nb-link-way[data-flow] > :nth-child(3) { animation-delay: -1.2s; }
+
+/* The field of the calibration. Nothing moves here except the target, because the eyes follow. */
+.nb-arena {
+  background:
+    linear-gradient(var(--nb-control-line), var(--nb-control-line)) 50% calc(62% + 1.75rem) / 82% 1px no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--nb-line-strong) 40%, transparent) 1px, transparent 1.2px) 0 0 / 26px 26px,
+    radial-gradient(70% 90% at 50% 62%, var(--nb-glow-a), transparent),
+    var(--nb-sunken);
+}
+
+/* ---------- Steps of the Processing Lab ---------- */
+
+.nb-flow {
+  container-type: inline-size;
+  /* The last step of a row has its successor in the next one. Its way would lead out of the card. */
+  overflow-x: clip;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+@media (max-width: 1279px) {
+  .nb-flow {
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  }
+}
+.nb-flow > li {
+  position: relative;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--nb-line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--nb-lamp), transparent), var(--nb-sunken);
+  transition: border-color var(--nb-medium);
+}
+.nb-flow > li:not([data-off]) {
+  border-color: color-mix(in srgb, var(--nb-accent) 55%, var(--nb-line));
+}
+.nb-flow > li[data-off] > .nb-flow-picture {
+  opacity: 0.45;
+}
+.nb-flow-picture {
+  display: block;
+  width: 100%;
+  height: 4rem;
+  margin-block: 0.375rem;
+}
+/* The way to the next step, with one light that travels along it. */
+.nb-flow > li:not(:last-child)::before,
+.nb-flow > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+}
+.nb-flow > li:not(:last-child)::before {
+  width: 1.5rem;
+  height: 2px;
+  background: var(--nb-control-line);
+}
+@keyframes nb-travel {
+  0% { transform: translateX(-3px); opacity: 0; }
+  15%, 60% { opacity: 1; }
+  75%, 100% { transform: translateX(1.4rem); opacity: 0; }
+}
+.nb-flow > li:not(:last-child)::after {
+  width: 7px;
+  height: 7px;
+  margin-top: -2.5px;
+  border-radius: 999px;
+  background: var(--nb-channel-h);
+  box-shadow: 0 0 8px var(--nb-channel-h);
+  opacity: 0;
+  animation: nb-travel 2.8s var(--nb-ease) infinite;
+}
+.nb-flow > :nth-child(2)::after { animation-delay: 220ms; }
+.nb-flow > :nth-child(3)::after { animation-delay: 440ms; }
+.nb-flow > :nth-child(4)::after { animation-delay: 660ms; }
+.nb-flow > :nth-child(5)::after { animation-delay: 880ms; }
+.nb-flow > :nth-child(6)::after { animation-delay: 1100ms; }
+/* Room for one column only: the steps stand below each other, and so does the way between them. */
+@container (max-width: 20.49rem) {
+  .nb-flow > li:not(:last-child)::before,
+  .nb-flow > li:not(:last-child)::after {
+    top: 100%;
+    left: 50%;
+  }
+  .nb-flow > li:not(:last-child)::before {
+    width: 2px;
+    height: 1.5rem;
+  }
+  .nb-flow > li:not(:last-child)::after {
+    margin: 0 0 0 -2.5px;
+    animation-name: nb-travel-down;
+  }
+}
+@keyframes nb-travel-down {
+  0% { transform: translateY(-3px); opacity: 0; }
+  15%, 60% { opacity: 1; }
+  75%, 100% { transform: translateY(1.4rem); opacity: 0; }
+}
+html[data-effects="off"] .nb-flow > li::after {
+  display: none;
+}
+
+/* ---------- Navigation beside the page ---------- */
+
+.nb-side {
+  width: var(--nb-side);
+}
+.nb-page {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+@media (min-width: 1024px) {
+  .nb-page {
+    padding-left: var(--nb-side);
+  }
+  /* Only when the person changes the width, not when the page opens. */
+  html[data-sidebar-moving] :is(.nb-page, .nb-side) {
+    transition:
+      width var(--nb-medium) var(--nb-ease),
+      padding-left var(--nb-medium) var(--nb-ease);
+  }
+}
+.nb-side-tip {
+  position: fixed;
+  left: calc(var(--nb-side) + 0.5rem);
+  z-index: 45;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--nb-radius-xs);
+  background: var(--nb-ink);
+  color: var(--nb-bg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: 0 -50%;
+}
 
 /* ---------- Tooltip for buttons that show only an icon ---------- */
 
@@ -855,6 +2023,13 @@ dialog::backdrop {
   transform: none;
 }
 
+/* For buttons at the upper edge of the window. */
+[data-tip-side="below"]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+  transform: translate(-50%, -3px);
+}
+
 /* ---------- Drop-down lists: own look where the browser supports it ---------- */
 
 @supports (appearance: base-select) {
@@ -868,7 +2043,13 @@ dialog::backdrop {
     white-space: nowrap;
   }
   select.nb-field::picker-icon {
-    color: var(--nb-muted);
+    content: "";
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    margin-left: auto;
+    background: var(--nb-muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
     transition: rotate var(--nb-medium) var(--nb-ease);
   }
   select.nb-field:open::picker-icon {
@@ -974,11 +2155,130 @@ dialog::backdrop {
   }
 }
 
+/* Outside the layers, so that it wins over the size of other headings. */
+.nb-hero-text h2 {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+
 html {
   font-family: var(--font-sans);
   background: var(--nb-bg);
   color: var(--nb-ink);
   scroll-behavior: smooth;
+}
+/* Light and a fine grid behind the page. Fixed and still, so they cost nothing while the signal runs. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 32rem at 100% -10%, var(--nb-glow-a), transparent 65%),
+    radial-gradient(48rem 30rem at 10% 110%, var(--nb-glow-b), transparent 65%);
+}
+body::after {
+  background: radial-gradient(circle, var(--nb-line-strong) 0.8px, transparent 1px) 0 0 / 28px 28px;
+  opacity: 0.16;
+  mask-image: linear-gradient(200deg, #000, transparent 55%);
+}
+html[data-effects="off"] body::after {
+  display: none;
+}
+html[data-contrast="high"] body::before,
+html[data-contrast="high"] body::after,
+html[data-contrast="high"] .nb-sweep {
+  display: none;
+}
+html[data-contrast="high"] .nb-hero {
+  background: var(--nb-surface);
+}
+html[data-contrast="high"] :is(.nb-stage, .nb-stage-note) {
+  display: none;
+}
+html[data-contrast="high"] .nb-hero-text {
+  min-height: 0;
+  max-width: none;
+}
+html[data-contrast="high"] .nb-card-glass {
+  background: var(--nb-surface);
+  border-color: var(--nb-line);
+  backdrop-filter: none;
+}
+
+/* Bars that stay while the page moves behind them. */
+.nb-glass,
+.nb-side-ground {
+  background: var(--nb-surface);
+}
+.nb-side-ground {
+  background: linear-gradient(180deg, rgb(50 107 219 / 0.16), transparent 16rem), linear-gradient(0deg, rgb(146 117 232 / 0.1), transparent 18rem), var(--nb-nav);
+  color: var(--nb-ink);
+  scrollbar-color: var(--nb-control-line) transparent;
+}
+.nb-nav-groups {
+  scrollbar-width: thin;
+}
+.nb-unfold {
+  animation: nb-unfold var(--nb-medium) var(--nb-ease);
+}
+@keyframes nb-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+/* Only seen when it takes longer than a moment. */
+.nb-late {
+  animation: nb-late 1ms 250ms both;
+}
+@keyframes nb-late {
+  from {
+    opacity: 0;
+  }
+}
+html[data-contrast="high"] .nb-side-ground {
+  --nb-nav: var(--nb-surface);
+  background: var(--nb-surface);
+}
+@media (min-width: 768px) and (min-height: 641px) {
+  html:not([data-contrast="high"], [data-effects="off"]) .nb-glass {
+    background: color-mix(in srgb, var(--nb-surface) 82%, transparent);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+}
+.nb-nav-mark {
+  border-radius: 10px;
+  background: linear-gradient(100deg, #326bdb, #6a59d8) #326bdb;
+  box-shadow: 0 8px 20px -12px rgb(50 107 219 / 0.9);
+}
+html[data-contrast="high"] .nb-nav-item[aria-current] {
+  background: #0b3bb0;
+}
+html[data-contrast="high"] .nb-nav-mark {
+  background: #0b3bb0;
+  box-shadow: none;
+  outline: 2px solid var(--nb-ink);
+}
+.nb-title-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 16px;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.nb-icon-solid {
+  background: linear-gradient(140deg, #326bdb, #7a58dc);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 10px 24px -14px #4a55f0;
+}
+html[data-contrast="high"] .nb-icon-solid {
+  background: var(--nb-accent);
+  color: var(--nb-on-accent);
+  box-shadow: none;
 }
 
 html[data-text-scale="large"] {
@@ -989,25 +2289,28 @@ html[data-text-scale="xlarge"] {
   font-size: 125%;
 }
 
-input[type="checkbox"] {
-  accent-color: var(--nb-accent);
-}
-
 /* Clear accessible keyboard focus indicator */
 :focus-visible {
-  outline: 3px solid var(--nb-accent);
+  outline: 3px solid var(--nb-accent-ink);
   outline-offset: 2px;
 }
 
+/* The whole key is framed, so the box inside needs no frame of its own. */
+.nb-toggle > input:focus-visible,
+html[data-high-contrast-focus="true"] .nb-toggle > input:focus-visible {
+  outline-color: transparent;
+  box-shadow: none;
+}
+
 html[data-high-contrast-focus="true"] :focus-visible {
-  outline: 3px solid #0f766e;
+  outline: 3px solid #1747c4;
   outline-offset: 3px;
-  box-shadow: 0 0 0 5px rgba(20, 184, 166, 0.24);
+  box-shadow: 0 0 0 6px rgb(50 107 219 / 0.28);
 }
 
 .dark[data-high-contrast-focus="true"] :focus-visible {
-  outline-color: #5eead4;
-  box-shadow: 0 0 0 5px rgba(94, 234, 212, 0.22);
+  outline-color: #b9d2ff;
+  box-shadow: 0 0 0 6px rgb(120 165 255 / 0.34);
 }
 
 html[data-motion="reduced"] *,
@@ -1050,4 +2353,1287 @@ html[data-motion="reduced"] *::after {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.45);
+}
+
+/* ---- Signal Visualizer and FFT Visualizer ---- */
+
+/* The values under the mouse, over a waveform or a spectrum. */
+.nb-reading {
+  position: absolute;
+  z-index: 2;
+  top: 0.5rem;
+  max-width: 15rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: var(--nb-radius-sm);
+  background: var(--nb-surface);
+  box-shadow: var(--nb-shadow-raised);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+/* Whether a picture shows received or filtered values. Always written, never only coloured. */
+.nb-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: 999px;
+  color: var(--nb-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.nb-kind[data-kind='filtered'] {
+  border-color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+  color: var(--nb-accent-ink);
+}
+
+/*
+ * The frame of every picture of a signal. Its upper edge tells the origin by pattern and colour: solid green for a
+ * connected device, hatched amber for a simulation, dashes for a replay. Words beside the picture say the same.
+ */
+.nb-scope {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--nb-line);
+  border-radius: 12px;
+  background: var(--nb-surface);
+}
+.nb-scope::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 3px;
+  pointer-events: none;
+}
+.nb-scope[data-source='LIVE']::before {
+  background: var(--nb-ok);
+}
+.nb-scope[data-source='SIMULATED']::before {
+  background: repeating-linear-gradient(-55deg, var(--nb-warn) 0 7px, transparent 7px 13px);
+}
+.nb-scope[data-source='RECORDED']::before {
+  background: repeating-linear-gradient(90deg, var(--nb-muted) 0 14px, transparent 14px 22px);
+}
+.nb-scope-picture {
+  animation: nb-scope-in 620ms var(--nb-ease) backwards;
+}
+/* A mask and not a clip: what is clipped away cannot be pressed, and a tap during this time would be lost. */
+@keyframes nb-scope-in {
+  from { mask: linear-gradient(90deg, #000 47%, transparent 54%) 100% 0 / 220% 100% no-repeat; }
+  to { mask: linear-gradient(90deg, #000 47%, transparent 54%) 0 0 / 220% 100% no-repeat; }
+}
+/* The picture before the last change. It is in the page only while it fades. */
+.nb-scope-last {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+/* The living line under the bar. Behind its buttons, and never in the way of a click. */
+.nb-signal-edge {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 11px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .nb-signal-edge {
+    display: none;
+  }
+}
+
+/* A request on the Help screen: symbol, name and the sentence that would be spoken. */
+.nb-help-card {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 7rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 1rem;
+  padding: 1rem;
+  text-align: left;
+}
+@media (min-width: 640px) {
+  .nb-help-card {
+    flex-wrap: nowrap;
+    padding: 1.25rem;
+  }
+}
+/* With little room and large text the words go below the symbol. */
+.nb-help-words {
+  min-width: 0;
+  flex: 1 1 9rem;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .nb-help-card.sm\:flex-col > .nb-help-words {
+    flex: none;
+    width: 100%;
+  }
+}
+.nb-help-symbol {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--nb-accent) 34%, var(--nb-surface)), color-mix(in srgb, var(--nb-accent) 12%, var(--nb-surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nb-accent) 38%, transparent);
+  color: var(--nb-accent-ink);
+  transition: scale var(--nb-medium) var(--nb-spring);
+}
+.nb-help-symbol > svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+@media (hover: hover) {
+  .nb-help-card:hover .nb-help-symbol {
+    scale: 1.06;
+  }
+}
+.nb-help-card[aria-current] .nb-help-symbol {
+  scale: 1.06;
+}
+.nb-help-card.nb-help-urgent {
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 8rem;
+  border: 2px solid color-mix(in srgb, var(--nb-bad) 62%, var(--nb-line));
+}
+.nb-help-card.nb-help-urgent:not(.nb-scan-row) {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--nb-bad) 17%, var(--nb-surface)), color-mix(in srgb, var(--nb-bad) 5%, var(--nb-surface)) 70%);
+}
+.nb-help-urgent .nb-help-symbol {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--nb-bad) 36%, var(--nb-surface)), color-mix(in srgb, var(--nb-bad) 14%, var(--nb-surface)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nb-bad) 45%, transparent);
+  color: var(--nb-bad);
+}
+.nb-help-card.nb-help-urgent .nb-help-symbol {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 20px;
+}
+.nb-help-card.nb-help-urgent .nb-help-symbol > svg {
+  width: 2.125rem;
+  height: 2.125rem;
+}
+
+/* A measured value on a scale with two limits. The colour repeats what the words below it say. */
+.nb-gauge {
+  position: relative;
+  height: 8px;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: var(--nb-sunken);
+  box-shadow: inset 0 0 0 1px var(--nb-line);
+}
+.nb-gauge-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 55%, var(--nb-sunken)), var(--tone));
+  transform-origin: 0 50%;
+  transition:
+    transform 420ms var(--nb-ease),
+    background-color var(--nb-slow);
+}
+.nb-gauge > i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--nb-line-strong);
+  box-shadow: 0 0 0 1.5px var(--nb-surface);
+}
+
+/* One channel as a figure and a scale. src/components/ChannelMeters.tsx moves the parts. */
+.nb-meter {
+  position: relative;
+  min-width: 0;
+  /* New digits concern this tile only and not the page around it. */
+  contain: content;
+  display: flex;
+  flex-direction: column;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--nb-line);
+  border-radius: 12px;
+  background: radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--own) 13%, transparent), transparent 70%), var(--nb-sunken);
+}
+.nb-meter::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--own);
+}
+.nb-meter-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin-block: 0.25rem 0.875rem;
+  font-family: var(--font-mono);
+  font-size: clamp(1.5rem, 1.1rem + 1vw, 2.125rem);
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.nb-meter-value small {
+  color: var(--nb-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.nb-meter-scale {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--nb-surface);
+  box-shadow: inset 0 0 0 1px var(--nb-line);
+}
+.nb-meter-scale > span,
+.nb-meter-scale > i {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+}
+.nb-meter-scale > span {
+  background: var(--own);
+  /* They move with the signal. On layers of their own, nothing else is painted again. */
+  will-change: transform;
+}
+.nb-meter-scale > [data-part='band'] {
+  opacity: 0.28;
+}
+.nb-meter-scale > b {
+  position: absolute;
+  inset: -2px auto -2px 50%;
+  width: 1px;
+  background: var(--nb-line-strong);
+}
+.nb-meter-scale > i {
+  pointer-events: none;
+}
+.nb-meter-scale > i::before {
+  content: "";
+  position: absolute;
+  inset: -3px auto -3px 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--nb-warn);
+}
+/* What the last second reached, below the scale and as low as the tile allows. */
+.nb-meter-facts {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: auto;
+  padding-top: 1.875rem;
+  font-size: 0.75rem;
+}
+.nb-meter-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  border-top: 1px solid var(--nb-line);
+  padding-top: 0.375rem;
+}
+.nb-meter-facts dt {
+  color: var(--nb-muted);
+}
+.nb-meter-facts dd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1279px) {
+  .nb-meter-facts > div:not(:last-child) {
+    display: none;
+  }
+}
+.nb-meter-scale em {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  translate: -50% 0;
+  color: var(--nb-muted);
+  font-size: 0.6875rem;
+  font-style: normal;
+  line-height: 1.2;
+}
+.nb-source-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--nb-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 12%, var(--nb-surface));
+  color: var(--nb-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  --tone: var(--nb-line-strong);
+}
+.nb-source-word > svg {
+  color: var(--tone);
+}
+.nb-source-word[data-source='LIVE'] {
+  --tone: var(--nb-ok);
+}
+.nb-source-word[data-source='SIMULATED'] {
+  --tone: var(--nb-warn);
+}
+
+/* An input with its own colour, the same as its line in the picture. */
+.nb-input-switch:has(:checked) {
+  border-color: var(--own);
+  box-shadow: inset 0 -3px 0 var(--own);
+}
+
+/* Filters in the order in which they run. */
+.nb-stage-chip {
+  position: relative;
+  padding: 0.3rem 0.625rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: var(--nb-radius-xs);
+  background: var(--nb-surface);
+}
+.nb-stage-chip[data-on] {
+  border-color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+  color: var(--nb-accent-ink);
+  animation: nb-fade 0.25s var(--nb-ease);
+}
+.nb-stage-chip + .nb-stage-chip {
+  margin-left: 0.75rem;
+}
+.nb-stage-chip + .nb-stage-chip::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 1.125rem;
+  border-top: 1px solid var(--nb-control-line);
+}
+
+/* From the connection to the judgement of a signal. */
+.nb-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+}
+.nb-checks > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--nb-line);
+  border-top: 2px solid var(--nb-control-line);
+  border-radius: var(--nb-radius-xs);
+  background: var(--nb-sunken);
+}
+.nb-checks > li[data-tone='ok'] {
+  border-top-color: var(--nb-ok);
+}
+.nb-checks > li[data-tone='warn'] {
+  border-top-color: var(--nb-warn);
+}
+
+/* A wide table of numbers. Where its card has no room for it, also because of large text, each row becomes a block. */
+@container (max-width: 44rem) {
+  .nb-table-blocks thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .nb-table-blocks tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0;
+  }
+  .nb-table-blocks :is(td, th[scope='row']) {
+    padding: 0;
+    text-align: left;
+  }
+  .nb-table-blocks th[scope='row'] {
+    grid-column: 1 / -1;
+  }
+  .nb-table-blocks td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--nb-muted);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+  }
+}
+
+/* Five columns whose height is the share of the power, from nothing to everything. */
+.nb-bands {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.nb-band {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 0.5rem 0.375rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--nb-radius-sm);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--nb-fast),
+    border-color var(--nb-fast);
+}
+.nb-band:focus-visible {
+  outline: 3px solid var(--nb-accent-ink);
+  outline-offset: 2px;
+}
+.nb-band[aria-pressed='true'] {
+  border-color: var(--own);
+  background: var(--nb-sunken);
+}
+@media (hover: hover) {
+  .nb-band:hover {
+    border-color: var(--nb-accent);
+  }
+}
+.nb-band-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 11rem;
+  max-width: 3.5rem;
+  margin: 0 auto 0.625rem;
+  overflow: hidden;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 calc(25% - 1px), var(--nb-line) calc(25% - 1px) 25%),
+    var(--nb-sunken);
+  box-shadow: inset 0 0 0 1px var(--nb-line);
+}
+.nb-band-track > span {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--own) 55%, transparent), var(--own));
+  transform-origin: bottom;
+  /* Shorter than the time to the next result, so a bar has arrived before it moves again. */
+  transition: transform 90ms linear;
+}
+@media (max-width: 480px) {
+  .nb-bands {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  .nb-band {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr auto;
+    align-items: center;
+    gap: 0 0.75rem;
+    padding: 0.5rem 0.625rem;
+    text-align: left;
+  }
+  .nb-band-track {
+    grid-row: 1 / span 4;
+    width: 100%;
+    height: 3rem;
+    max-width: none;
+    margin: 0;
+  }
+}
+
+/* The candle. Height and light follow --share, the calculated share, in a straight line. */
+.nb-candle {
+  display: grid;
+  gap: 1rem 1.5rem;
+  align-items: center;
+}
+@media (min-width: 480px) {
+  .nb-candle {
+    grid-template-columns: minmax(8rem, 0.7fr) minmax(0, 1fr);
+  }
+}
+.nb-candle-picture {
+  display: flex;
+  justify-content: center;
+}
+.nb-candle-picture > svg {
+  width: 100%;
+  max-width: 11rem;
+}
+.nb-candle-large .nb-candle-picture > svg {
+  max-width: min(26rem, 52vh);
+}
+.nb-candle-flame {
+  transform: scale(calc(0.45 + 0.55 * var(--share)), calc(0.12 + 0.88 * var(--share)));
+  transform-origin: 80px 146px;
+  transition: transform 100ms linear;
+}
+.nb-candle-halo {
+  opacity: calc(0.12 + 0.88 * var(--share));
+  transition: opacity 100ms linear;
+}
+@keyframes nb-flicker {
+  0%, 100% { transform: skewX(0deg); }
+  30% { transform: skewX(1.6deg); }
+  65% { transform: skewX(-1.8deg); }
+}
+/* Decoration. It leans, it does not grow, so it cannot be taken for a value. */
+.nb-candle-flicker {
+  transform-origin: 80px 146px;
+  animation: nb-flicker 2.6s ease-in-out infinite;
+}
+
+/* Main readings of an instrument in one row, divided by hairlines. */
+.nb-instrument {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--nb-control-line);
+  border-radius: var(--nb-radius);
+  background: var(--nb-line);
+}
+.nb-instrument > div {
+  padding: 0.875rem 1.125rem 1rem;
+  background: var(--nb-surface);
+}
+.nb-instrument dt {
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.nb-digits {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 1.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.nb-digits > small {
+  color: var(--nb-muted);
+  font-size: 0.875rem;
+}
+.nb-digits-note {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+}
+
+/* The last minute in small, with a frame around the part on show. */
+.nb-strip {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--nb-line);
+  border-radius: var(--nb-radius-xs);
+  background: var(--nb-sunken);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.nb-strip:focus-visible {
+  outline: 3px solid var(--nb-accent-ink);
+  outline-offset: 2px;
+}
+
+/* Values between two markers. */
+.nb-measure {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--nb-accent);
+  border-radius: var(--nb-radius-sm);
+  background: var(--nb-surface);
+  animation: nb-fade 0.2s var(--nb-ease);
+}
+.nb-marker-flag {
+  display: inline-grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--nb-ink);
+  color: var(--nb-surface);
+  font-weight: 700;
+}
+
+/* A measured warning beside the name of an input. Icon, word and colour together. */
+.nb-alarm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--nb-warn);
+  border-radius: 4px;
+  color: var(--nb-warn);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The answer of the recognition. Pressing it opens the reasons. */
+.nb-answer {
+  display: block;
+  width: 100%;
+  padding: 1rem;
+  border: 1px solid var(--nb-line);
+  border-radius: 14px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--nb-warn) 9%, transparent), transparent 60%), var(--nb-sunken);
+  transition: border-color var(--nb-fast);
+}
+.nb-answer[data-used] {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--nb-ok) 12%, transparent), transparent 60%), var(--nb-sunken);
+}
+.nb-answer:hover {
+  border-color: var(--nb-accent);
+}
+/* Still while nothing happens. It beats only while a movement is being watched. */
+.nb-watch {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--nb-line-strong);
+  transition: background var(--nb-fast), box-shadow var(--nb-fast);
+}
+.nb-watch.is-on {
+  background: var(--nb-accent-ink);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--nb-accent) 28%, transparent);
+}
+.nb-row {
+  transition: background var(--nb-fast);
+}
+.nb-row:hover {
+  background: var(--nb-control);
+}
+.nb-row[aria-pressed='true'] {
+  background: var(--nb-accent-soft);
+  box-shadow: inset 3px 0 0 var(--nb-accent);
+}
+/* A bar that grows to its value once. The number beside it is there from the first frame. */
+.nb-fill {
+  animation: nb-fill 420ms var(--nb-ease) backwards;
+}
+@keyframes nb-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* The one surface on the page that is lit like an instrument. */
+.nb-lit {
+  background:
+    radial-gradient(70% 45% at 50% 0%, var(--nb-glow-a), transparent),
+    radial-gradient(40% 30% at 100% 100%, var(--nb-glow-b), transparent),
+    var(--nb-surface);
+}
+
+/* One panel over the whole screen. */
+.nb-full {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+  background: var(--nb-bg);
+}
+.nb-full-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+}
+
+/* ---- Hardware Centre ---- */
+
+/* The picture of the board and its state, side by side like two modules in one rack. */
+.nb-rack {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--nb-control-line);
+  border-radius: var(--nb-radius);
+  background: var(--nb-surface);
+  box-shadow: var(--nb-shadow);
+}
+@media (min-width: 1100px) {
+  .nb-rack {
+    grid-template-columns: minmax(0, 1.25fr) minmax(20rem, 1fr);
+  }
+}
+.nb-board {
+  position: relative;
+  min-height: clamp(15rem, 40vw, 24rem);
+  overflow: hidden;
+  background: var(--nb-sunken);
+  color: var(--nb-ink);
+}
+.nb-board.dark {
+  background: #101b30;
+}
+.nb-board > figcaption {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.5rem;
+  left: 0.75rem;
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+  text-align: right;
+}
+.nb-board-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.nb-board-lines > polyline {
+  fill: none;
+  stroke: var(--nb-line-strong);
+  stroke-width: 1;
+}
+.nb-board-labels {
+  position: absolute;
+  inset: 0.875rem 0.875rem auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+.nb-board-labels > span {
+  display: flex;
+  min-width: 0;
+  max-width: 34%;
+  flex-direction: column;
+  padding: 0.375rem 0.75rem 0.5rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: var(--nb-radius-xs);
+  background: color-mix(in srgb, var(--nb-surface) 88%, transparent);
+}
+.nb-board-labels small {
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+}
+.nb-board-labels b {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .nb-board {
+    min-height: 18rem;
+  }
+  .nb-board-labels {
+    gap: 0.25rem;
+  }
+  .nb-board-labels > span {
+    padding: 0.25rem 0.375rem 0.375rem;
+  }
+  /* Three boxes in a row leave room for nine letters each, however large the text is. The list below has them at full size. */
+  .nb-board-labels b {
+    font-size: min(0.75rem, 3.8vw);
+  }
+}
+.nb-board-still {
+  position: absolute;
+  inset: 3rem 0 1.25rem;
+  width: 100%;
+  height: calc(100% - 4.25rem);
+}
+.nb-pcb {
+  fill: var(--nb-surface);
+  stroke: var(--nb-line-strong);
+  stroke-width: 1.5;
+}
+.nb-board:not([data-solid='true']) .nb-pcb {
+  fill: none;
+  stroke-dasharray: 6 5;
+}
+.nb-pcb-line {
+  fill: none;
+  stroke: var(--nb-line-strong);
+}
+.nb-pcb-part {
+  fill: var(--nb-control);
+  stroke: var(--nb-line-strong);
+}
+.nb-pcb-plug {
+  fill: var(--nb-control);
+  stroke: var(--tone);
+  stroke-width: 2.5;
+}
+
+.nb-rack-state {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 1.25rem;
+  border-top: 3px solid var(--line);
+  transition: border-color var(--nb-slow);
+}
+.nb-rack-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.nb-lamp {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+}
+.nb-lamp:not([data-tone='idle']) {
+  background: var(--line);
+}
+.nb-lamp[data-tone='bad'] {
+  border-radius: 2px;
+}
+.nb-lamp[data-tone='busy'] {
+  animation: nb-breathe 1.6s ease-in-out infinite;
+}
+
+/* Five links in a row. The line to a link is drawn through only when that link holds. */
+.nb-chain {
+  display: grid;
+  margin-top: auto;
+  padding-top: 1.25rem;
+}
+.nb-chain > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+  align-items: center;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.nb-chain > li > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+.nb-chain small {
+  color: var(--nb-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.nb-chain > li:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  bottom: calc(50% + 0.75rem);
+  left: calc(0.5rem - 1px);
+  height: calc(100% - 1.5rem);
+  border-left: 2px dashed var(--nb-control-line);
+}
+.nb-chain > li[data-state='passed']:not(:first-child)::before {
+  border-left: 2px solid var(--nb-ok);
+}
+
+/* Label and value stand side by side; with large text on a small phone the value goes below. */
+.nb-fact-list > .nb-fact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--nb-line);
+}
+.nb-fact-list > .nb-fact-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.nb-fact-row dt {
+  flex: 0.5 1 7rem;
+  color: var(--nb-muted);
+  font-size: 0.8125rem;
+}
+.nb-fact-row dd {
+  display: flex;
+  min-width: 0;
+  flex: 1.5 1 9rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.125rem 0.75rem;
+}
+.nb-fact-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.nb-fact-note {
+  flex-basis: 100%;
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+}
+/* Where a value comes from: filled when somebody saw it, open when it is only defined or unknown. */
+.nb-origin {
+  padding: 0.0625rem 0.4375rem;
+  border: 1px solid var(--nb-control-line);
+  border-radius: 5px;
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.nb-origin:is([data-from='measured'], [data-from='board']) {
+  border-color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+  color: var(--nb-accent-ink);
+}
+.nb-origin:is([data-from='windows'], [data-from='browser']) {
+  background: var(--nb-sunken);
+  color: var(--nb-ink);
+}
+.nb-origin[data-from='none'] {
+  border-style: dashed;
+}
+
+/* The measured sample rate on a scale around the nominal one. */
+.nb-rate {
+  position: relative;
+  height: 4.25rem;
+  margin: 0 1rem;
+  border-bottom: 1px solid var(--nb-line-strong);
+  margin-bottom: 2.25rem;
+}
+.nb-rate > * {
+  position: absolute;
+  bottom: 0;
+}
+.nb-rate > i {
+  height: 0.75rem;
+  border-left: 1px solid var(--nb-line-strong);
+}
+.nb-rate > i[data-major='true'] {
+  height: 1.25rem;
+}
+.nb-rate > i > span {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  color: var(--nb-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-style: normal;
+  translate: -50% 0;
+}
+.nb-rate-good {
+  top: 0;
+  border-inline: 1px solid var(--nb-ok);
+  background: var(--nb-ok-soft);
+}
+.nb-rate-error {
+  top: 1.25rem;
+  min-width: 4px;
+  background: color-mix(in srgb, var(--nb-accent) 35%, transparent);
+  transition: left 0.5s linear, right 0.5s linear;
+}
+.nb-rate-needle {
+  top: 0.25rem;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--nb-accent-ink);
+  transition: left 0.5s linear;
+  translate: -50% 0;
+}
+.nb-rate-needle[data-off='true'] {
+  background: var(--nb-warn);
+}
+
+.nb-sockets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.5rem;
+}
+.nb-sockets > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--nb-line);
+  border-radius: var(--nb-radius-xs);
+  background: var(--nb-sunken);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  transition: border-color var(--nb-slow), background-color var(--nb-slow);
+}
+.nb-sockets b {
+  font-size: 0.8125rem;
+}
+.nb-sockets svg {
+  width: 2.75rem;
+  flex-shrink: 0;
+}
+.nb-socket-rim {
+  fill: none;
+  stroke: var(--nb-line-strong);
+  stroke-width: 2;
+}
+.nb-socket-tongue {
+  fill: var(--nb-control-line);
+}
+.nb-sockets > li:is([data-tone='board'], [data-tone='other']) .nb-socket-tongue {
+  fill: currentColor;
+}
+.nb-sockets > li[data-tone='board'] {
+  border-color: var(--nb-ok);
+  background: var(--nb-ok-soft);
+  color: var(--nb-ok);
+}
+.nb-sockets > li[data-tone='bad'] {
+  border-color: var(--nb-bad);
+  background: var(--nb-bad-soft);
+  color: var(--nb-bad);
+}
+.nb-sockets > li:is([data-tone='board'], [data-tone='bad']) .nb-socket-rim {
+  stroke: currentColor;
+}
+
+.nb-attempts > li {
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--nb-line);
+  font-size: 0.875rem;
+}
+.nb-attempts > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.nb-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+  margin: 0.625rem 0 0.5rem;
+}
+.nb-stages > li {
+  padding-top: 0.375rem;
+  border-top: 4px solid var(--nb-control-line);
+  color: var(--nb-muted);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.nb-stages > li[data-done='true'] {
+  border-color: var(--nb-ok);
+  color: var(--nb-ink);
+}
+.nb-stages > li[data-failed='true'] {
+  border-color: var(--nb-bad);
+  border-top-style: dashed;
+}
+
+.nb-terminal {
+  min-height: 9rem;
+  max-height: 24rem;
+  padding: 0.625rem 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--nb-control-line);
+  border-radius: var(--nb-radius-sm);
+  background: var(--nb-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+.nb-terminal > p {
+  display: grid;
+  grid-template-columns: 6.25rem 4.5rem 4.75rem minmax(12rem, 1fr);
+  gap: 0 0.75rem;
+  padding: 0.1875rem 0.875rem;
+  border-left: 3px solid transparent;
+}
+.nb-terminal > p:only-child:not([data-severity]) {
+  display: block;
+  color: var(--nb-muted);
+}
+.nb-terminal :is(time, i) {
+  color: var(--nb-muted);
+  font-style: normal;
+}
+.nb-terminal b {
+  font-weight: 600;
+}
+.nb-terminal span {
+  overflow-wrap: anywhere;
+}
+.nb-terminal > p[data-severity='ERROR'] {
+  border-color: var(--nb-bad);
+  background: color-mix(in srgb, var(--nb-bad) 9%, transparent);
+}
+.nb-terminal > p[data-severity='ERROR'] b,
+.nb-severity[data-severity='ERROR'] {
+  color: var(--nb-bad);
+}
+.nb-terminal > p[data-severity='WARNING'] {
+  border-color: var(--nb-warn);
+}
+.nb-terminal > p[data-severity='WARNING'] b,
+.nb-severity[data-severity='WARNING'] {
+  color: var(--nb-warn);
+}
+.nb-terminal > p[data-severity='INFO'] b {
+  color: var(--nb-accent-ink);
+}
+.nb-terminal > p[data-severity='DEBUG'] :is(b, span) {
+  color: var(--nb-muted);
+}
+@media (max-width: 639px) {
+  .nb-terminal > p {
+    grid-template-columns: auto auto 1fr;
+    padding-block: 0.375rem;
+  }
+  .nb-terminal > p > span {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Eight steps. The line between two of them is drawn through when the upper one has passed. */
+.nb-way > li {
+  position: relative;
+}
+.nb-way > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 2.875rem;
+  bottom: -0.625rem;
+  left: calc(1.75rem - 1px);
+  border-left: 2px dashed var(--nb-control-line);
+}
+.nb-way > li[data-state='passed']:not(:last-child)::after {
+  border-left: 2px solid var(--nb-ok);
+}
+.nb-way > li > button {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--nb-radius-sm);
+  font-size: 0.875rem;
+  text-align: left;
+  transition: background-color var(--nb-fast), border-color var(--nb-fast);
+}
+.nb-way > li > button:focus-visible {
+  outline: 3px solid var(--nb-accent-ink);
+  outline-offset: 1px;
+}
+.nb-way > li > button[aria-pressed='true'] {
+  border-color: var(--nb-accent);
+  background: var(--nb-accent-soft);
+}
+@media (hover: hover) {
+  .nb-way > li > button:not([aria-pressed='true']):hover {
+    background: var(--nb-control);
+  }
+}
+.nb-way-mark {
+  z-index: 1;
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--nb-control-line);
+  border-radius: 999px;
+  background: var(--nb-surface);
+}
+.nb-way > li[data-state='passed'] .nb-way-mark {
+  border-color: var(--nb-ok);
+}
+.nb-way > li[data-state='failed'] .nb-way-mark {
+  border-color: var(--nb-bad);
+}
+.nb-way > li[data-state='running'] .nb-way-mark {
+  border-color: var(--nb-accent);
+}
+@keyframes nb-pop {
+  from { scale: 0.4; opacity: 0; }
+}
+.nb-pop {
+  animation: nb-pop var(--nb-medium) var(--nb-spring);
+}
+
+.nb-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--nb-line);
+  border-left: 5px solid var(--line);
+  border-radius: var(--nb-radius);
+  background: var(--nb-surface);
+  transition: border-color var(--nb-slow);
+}
+.nb-verdict-mark svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.nb-finding {
+  padding-left: 0.875rem;
+  border-left: 3px solid var(--nb-warn);
+}
+.nb-finding[data-grade='bad'] {
+  border-color: var(--nb-bad);
+}
+.nb-check-list > li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(8rem, auto) 1fr auto;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--nb-line);
+  font-size: 0.8125rem;
+}
+.nb-check-list > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.nb-check-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.nb-check-why {
+  grid-column: 2 / -1;
+  font-size: 0.75rem;
+}
+@media (max-width: 639px) {
+  .nb-check-list > li {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+  }
+  .nb-check-list > li > :nth-child(n + 3) {
+    grid-column: 2;
+  }
 }

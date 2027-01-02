@@ -1,0 +1,104 @@
+{
+  "expect": "split-leak",
+  "data": {
+    "format": "neurobridge-dataset-manifest",
+    "version": 1,
+    "id": "man-sim-1",
+    "createdAt": "2027-01-01T09:30:00.000Z",
+    "evidenceClass": "synthetic",
+    "entries": [
+      {
+        "format": "neurobridge-dataset-entry",
+        "version": 1,
+        "id": "sim-1",
+        "datasetId": "nb-sim",
+        "datasetVersion": "1",
+        "evidenceClass": "synthetic",
+        "participantKey": "nb-sim:seed-11",
+        "sessionKey": "all",
+        "licence": {
+          "spdx": "CC0-1.0",
+          "url": null,
+          "citation": "NeuroBridge simulator",
+          "useCleared": true
+        },
+        "source": {
+          "uri": "https://neurobridge.invalid/simulator",
+          "retrievedAt": "2027-01-01T09:30:00.000Z",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+        },
+        "signal": {
+          "channelOrder": [
+            "h",
+            "v"
+          ],
+          "unit": "uV",
+          "sampleRateHz": 250,
+          "sampleCount": 5000,
+          "sourceFiltering": null
+        },
+        "transforms": [],
+        "annotations": [
+          {
+            "id": "ann-0001",
+            "recordingId": "sim-1",
+            "startMs": 0,
+            "endMs": 1000,
+            "label": "left",
+            "labelSource": "simulator",
+            "intentional": true,
+            "certain": true,
+            "annotatorCode": null
+          }
+        ],
+        "split": "train"
+      },
+      {
+        "format": "neurobridge-dataset-entry",
+        "version": 1,
+        "id": "sim-2",
+        "datasetId": "nb-sim",
+        "datasetVersion": "1",
+        "evidenceClass": "synthetic",
+        "participantKey": "nb-sim:seed-11",
+        "sessionKey": "all",
+        "licence": {
+          "spdx": "CC0-1.0",
+          "url": null,
+          "citation": "NeuroBridge simulator",
+          "useCleared": true
+        },
+        "source": {
+          "uri": "https://neurobridge.invalid/simulator",
+          "retrievedAt": "2027-01-01T09:30:00.000Z",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+        },
+        "signal": {
+          "channelOrder": [
+            "h",
+            "v"
+          ],
+          "unit": "uV",
+          "sampleRateHz": 250,
+          "sampleCount": 5000,
+          "sourceFiltering": null
+        },
+        "transforms": [],
+        "annotations": [
+          {
+            "id": "ann-0001",
+            "recordingId": "sim-2",
+            "startMs": 0,
+            "endMs": 1000,
+            "label": "left",
+            "labelSource": "simulator",
+            "intentional": true,
+            "certain": true,
+            "annotatorCode": null
+          }
+        ],
+        "split": "test"
+      }
+    ]
+  }
+}

@@ -16,6 +16,8 @@ The licence texts are copied into every build together with the fonts. Keep them
 | react, react-dom | 19.3.1 | MIT, © Meta Platforms, Inc. and affiliates |
 | scheduler | 0.28.0 | MIT, © Meta Platforms, Inc. and affiliates |
 | lucide-react | 0.546.0 | ISC, see `node_modules/lucide-react/LICENSE` |
+| motion, with framer-motion, motion-dom, motion-utils | 15.0.3 (motion-utils 15.0.0) | MIT, © 2024 Motion B.V., © 2018 Framer B.V. |
+| three | 0.188.0 | MIT, © 2010-2026 three.js authors |
 
 Their licence texts are in `public/third-party-licenses.txt`, which every build includes. Update that file when these versions change.
 

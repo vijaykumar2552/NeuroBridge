@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Who hands over what to whom"><title>Who hands over what to whom</title><defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#374151"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b45309"/></marker>
+</defs><rect width="960" height="470" fill="#fff"/>
+<path d="M130 110V188" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="138" y="153" font-size="12" fill="#374151" text-anchor="start">samples</text>
+<path d="M30 75H14V375H28" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="20" y="148" font-size="12" fill="#374151" text-anchor="start">recordings</text>
+<path d="M230 240L363 352" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="232" y="318" font-size="12" fill="#374151" text-anchor="start">filtered samples</text>
+<path d="M230 212H363" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="296" y="204" font-size="12" fill="#374151" text-anchor="middle">quality</text>
+<path d="M230 375H363" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="296" y="392" font-size="12" fill="#374151" text-anchor="middle">manifest</text>
+<path d="M565 75H600V375H567" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="608" y="140" font-size="12" fill="#374151" text-anchor="start">limits (profile)</text>
+<path d="M465 340V262" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="473" y="298" font-size="12" fill="#374151" text-anchor="start">recognition</text>
+<text x="473" y="313" font-size="12" fill="#374151" text-anchor="start">events</text>
+<path d="M565 225H698" fill="none" stroke="#374151" stroke-width="1.8"  marker-end="url(#a)"/>
+<text x="632" y="217" font-size="12" fill="#374151" text-anchor="middle">commands</text>
+<path d="M130 40V16H860V188" fill="none" stroke="#b45309" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#r)"/>
+<text x="640" y="32" font-size="12" fill="#b45309" text-anchor="middle">connection state (missing in the directive)</text>
+<path d="M130 260V290H340V455H800V262" fill="none" stroke="#b45309" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#r)"/>
+<text x="580" y="447" font-size="12" fill="#b45309" text-anchor="middle">signal quality for the screen (missing in the directive)</text>
+<rect x="30" y="40" width="200" height="70" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/><text x="130" y="72" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">A1  Acquisition</text><text x="130" y="92" font-size="12" text-anchor="middle" fill="#0369a1">Team A</text>
+<rect x="30" y="190" width="200" height="70" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/><text x="130" y="222" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">A2  Signal</text><text x="130" y="242" font-size="12" text-anchor="middle" fill="#0369a1">Team A</text>
+<rect x="30" y="340" width="200" height="70" rx="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/><text x="130" y="372" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">A3  Data</text><text x="130" y="392" font-size="12" text-anchor="middle" fill="#0369a1">Team A</text>
+<rect x="365" y="40" width="200" height="70" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/><text x="465" y="72" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">B3  Calibration</text><text x="465" y="92" font-size="12" text-anchor="middle" fill="#15803d">Team B</text>
+<rect x="365" y="340" width="200" height="70" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/><text x="465" y="372" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">B1  Recognition</text><text x="465" y="392" font-size="12" text-anchor="middle" fill="#15803d">Team B</text>
+<rect x="365" y="190" width="200" height="70" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/><text x="465" y="222" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">Command gate</text><text x="465" y="242" font-size="12" text-anchor="middle" fill="#6d28d9">Lead</text>
+<rect x="700" y="190" width="200" height="70" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/><text x="800" y="222" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">B2  Communication</text><text x="800" y="242" font-size="12" text-anchor="middle" fill="#15803d">Team B</text>
+</svg>

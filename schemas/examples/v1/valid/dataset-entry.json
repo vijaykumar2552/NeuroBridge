@@ -1,0 +1,46 @@
+{
+  "format": "neurobridge-dataset-entry",
+  "version": 1,
+  "id": "malta-d1-s3-r1",
+  "datasetId": "malta-d1",
+  "datasetVersion": "2020",
+  "evidenceClass": "public_dataset",
+  "participantKey": "malta-d1:S3",
+  "sessionKey": "all",
+  "licence": {
+    "spdx": null,
+    "url": null,
+    "citation": "Barbara, Camilleri, Camilleri 2020, doi:10.1016/j.bspc.2019.101738",
+    "useCleared": false
+  },
+  "source": {
+    "uri": "https://www.um.edu.mt/media/um/docs/centres/cbc/DATASET.zip",
+    "retrievedAt": "2027-01-01T09:30:00.000Z",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  "signal": {
+    "channelOrder": [
+      "h",
+      "v"
+    ],
+    "unit": "unknown",
+    "sampleRateHz": 256,
+    "sampleCount": 312283,
+    "sourceFiltering": "Band-pass 0-30 Hz and 50 Hz notch by the publisher"
+  },
+  "transforms": [],
+  "annotations": [
+    {
+      "id": "ann-0001",
+      "recordingId": "malta-d1-s3-r1",
+      "startMs": 0,
+      "endMs": 1000,
+      "label": "left",
+      "labelSource": "prompted",
+      "intentional": true,
+      "certain": true,
+      "annotatorCode": null
+    }
+  ],
+  "split": "unassigned"
+}

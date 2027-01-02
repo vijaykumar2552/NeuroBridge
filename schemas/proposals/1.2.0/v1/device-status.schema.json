@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/device-status.schema.json",
+  "title": "Device status",
+  "description": "State of the connection to the board, sent at every change. From acquisition (A1) to the screens (B2). Says nothing about eye signals.",
+  "x-owner": "Team A (A1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "at",
+    "streamId",
+    "phase",
+    "transport",
+    "receiving",
+    "unreadable",
+    "interrupted",
+    "channelCount",
+    "benchOnly",
+    "batteryPercent",
+    "counters",
+    "reconnections",
+    "problem"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-device-status"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "at": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "streamId": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The stream that this connection feeds. Null without one. A new connection is a new stream."
+    },
+    "phase": {
+      "enum": [
+        "idle",
+        "choosing",
+        "connecting",
+        "reconnecting",
+        "streaming"
+      ],
+      "description": "streaming: the connection is set up. Whether data arrive is said by receiving."
+    },
+    "transport": {
+      "anyOf": [
+        {
+          "enum": [
+            "usb",
+            "bluetooth"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null before one was chosen."
+    },
+    "receiving": {
+      "type": "boolean",
+      "description": "Readable samples arrived within the last moments."
+    },
+    "unreadable": {
+      "type": "boolean",
+      "description": "Something arrives, but none of it can be read."
+    },
+    "interrupted": {
+      "type": "boolean",
+      "description": "The last connection ended without being asked to."
+    },
+    "channelCount": {
+      "anyOf": [
+        {
+          "enum": [
+            3,
+            6
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "As announced by the board."
+    },
+    "benchOnly": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "True by cable: never used for control. Null without a connection."
+    },
+    "batteryPercent": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null when not reported."
+    },
+    "counters": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "received",
+            "lost",
+            "malformed"
+          ],
+          "properties": {
+            "received": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lost": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Skipped by the counter of the board. Samples its firmware never took cannot be seen."
+            },
+            "malformed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Since this connection began."
+    },
+    "reconnections": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Since the page was opened."
+    },
+    "problem": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "text"
+          ],
+          "properties": {
+            "code": {
+              "enum": [
+                "unsupported",
+                "permission",
+                "port",
+                "no-answer",
+                "firmware",
+                "cancelled",
+                "link-lost",
+                "other"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400,
+              "description": "Plain language. No serial number."
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why the last attempt or connection failed."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "streaming"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "transport": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "string"
+          },
+          "benchOnly": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "receiving": {
+            "const": false
+          },
+          "streamId": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "streaming"
+          },
+          "transport": {
+            "const": "usb"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "benchOnly": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "receiving": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unreadable": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
+}

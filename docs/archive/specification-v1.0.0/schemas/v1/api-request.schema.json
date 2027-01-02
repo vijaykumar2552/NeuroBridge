@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/api-request.schema.json",
+  "title": "API request",
+  "description": "Request envelope for calls that cross a process or repository boundary.",
+  "x-owner": "Project lead",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "contractVersion",
+    "requestId",
+    "operation",
+    "sentAt",
+    "payload"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-request"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "contractVersion": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "requestId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Created by the caller, repeated in the answer."
+    },
+    "operation": {
+      "enum": [
+        "contract.describe",
+        "signal.process",
+        "recording.validate",
+        "recognition.classify",
+        "model.describe",
+        "calibration.validate"
+      ]
+    },
+    "sentAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "contract.describe"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "signal.process"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "filters",
+              "batch"
+            ],
+            "properties": {
+              "filters": {
+                "$ref": "common.schema.json#/$defs/filterSettings"
+              },
+              "batch": {
+                "$ref": "sample-batch.schema.json"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "recording.validate"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "recording"
+            ],
+            "properties": {
+              "recording": {
+                "type": "object",
+                "description": "Checked against recording-file by the operation itself, so that a bad recording gives a result, not an error."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "recognition.classify"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "model-input.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "model.describe"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "modelId"
+            ],
+            "properties": {
+              "modelId": {
+                "$ref": "common.schema.json#/$defs/id"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "calibration.validate"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "profile",
+              "source",
+              "filters"
+            ],
+            "properties": {
+              "profile": {
+                "$ref": "calibration-profile.schema.json"
+              },
+              "source": {
+                "$ref": "common.schema.json#/$defs/sourceDescriptor"
+              },
+              "filters": {
+                "$ref": "common.schema.json#/$defs/filterSettings"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

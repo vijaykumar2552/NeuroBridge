@@ -1,0 +1,37 @@
+Looking at Windows, about 5 seconds …
+
+Serial ports now: none
+
+USB sockets:
+  5&2DECC2D3&0&0 / 1  outside  nothing connected
+  5&2DECC2D3&0&0 / 2  outside  nothing connected
+  5&2DECC2D3&0&0 / 3  inside   connected  0BDA:B86A
+  5&2DECC2D3&0&0 / 4  inside   nothing connected
+  5&2DECC2D3&0&0 / 5  inside   nothing connected
+  5&2DECC2D3&0&0 / 6  outside  nothing connected
+  5&2DECC2D3&0&0 / 7  outside  nothing connected
+  5&1BAD950F&0&0 / 1  USB-C    nothing connected
+  5&1BAD950F&0&0 / 2  USB-C    nothing connected
+  5&19DEA6AE&0&0 / 1  inside   connected  30C9:011D
+  5&19DEA6AE&0&0 / 2  inside   nothing connected
+
+=> BOARD NOT DETECTED
+
+Confirmed:
+  - Every USB socket on the outside of the computer reports “nothing connected”. The sockets say this themselves, before any driver is involved.
+  - Windows knows the chip 303A:1001 as COM5. It was last connected from 2026-12-29T23:10:38 to 2026-12-29T23:29:29, with working drivers.
+  - Windows wrote at 2026-12-29T23:29:29: the device is missing on the bus. The computer was awake.
+  - So driver, port number, browser and other programs are not the cause: none of them can make a connected board disappear from its socket.
+
+Suspected:
+  - The board is not plugged in, or its plug is not fully seated.
+  - The cable has no data wires or is broken. Such a cable leaves exactly this picture.
+  - The board has no power: a switch on the add-on board, or a fault.
+
+Unknown:
+  - Which of these it is. From the computer’s side they look the same.
+
+Next:
+  - Leave this running and plug the board in: npm.cmd run usb -- --watch
+
+There is no port that could be an NPG Lite, so nothing was tried.

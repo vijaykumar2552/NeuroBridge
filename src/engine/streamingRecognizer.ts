@@ -98,7 +98,9 @@ export class StreamingRecognizer {
     readonly thresholds: ExperimentalThresholds,
     readonly sampleRateHz: number,
     readonly source: 'SIMULATED' | 'NPG_LITE' = 'SIMULATED',
-    tuning: Partial<RecognizerTuning> = {}
+    tuning: Partial<RecognizerTuning> = {},
+    /** Only for the wording of a refusal. */
+    readonly unit: string = 'µV'
   ) {
     this.tuning = { ...DEFAULT_TUNING, ...tuning };
     this.hLeft = Math.abs(thresholds.horizontalLeftThresholdUv - thresholds.baselineHorizontalUv);
@@ -294,7 +296,7 @@ export class StreamingRecognizer {
         horizontalRightThresholdUv: this.hRight,
         blinkThresholdUv: this.vBlink,
       },
-      { requireConfirmation: false, source: this.source }
+      { requireConfirmation: false, source: this.source, unit: this.unit }
     );
 
     const times = window.map((s) => s.timeMs);

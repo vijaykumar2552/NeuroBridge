@@ -1,0 +1,23 @@
+{
+  "format": "neurobridge-session",
+  "version": 1,
+  "id": "ses-20270101-a",
+  "evidenceClass": "bench",
+  "participantCode": null,
+  "startedAt": "2027-01-01T09:30:00.000Z",
+  "endedAt": "2027-01-01T09:35:00.000Z",
+  "appVersion": "67548ff",
+  "device": {
+    "board": "NPG Lite",
+    "firmware": "NPG-LITE-6CH",
+    "transport": "usb",
+    "channelCount": 6
+  },
+  "electrodesAttached": false,
+  "approvals": null,
+  "calibrationProfileId": null,
+  "recordingIds": [
+    "rec-1767259800000"
+  ],
+  "notes": "Board on the table, nobody connected."
+}

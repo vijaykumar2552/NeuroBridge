@@ -3,6 +3,7 @@ import { useEngine, useEngineSnapshot } from '../engine/react';
 import { GestureCommand } from '../engine/types';
 import { EogEventType } from '../utils/eogSimulator';
 import { EyeGlyph, EyeIndicator } from './EyeGlyph';
+import { SignalEdge } from './SignalEdge';
 import { QualityBadge, SourceBadge, Switch } from './ui';
 
 const PAD: Array<[EogEventType, string, GestureCommand]> = [
@@ -29,7 +30,7 @@ export const asCommand = (gesture: keyof typeof GESTURE_TEXT): GestureCommand | 
  * Always-visible state of eye control: where the signal comes from, whether it
  * is usable, whether it may act, and what was recognised last.
  */
-export function SignalBar() {
+export function SignalBar({ theme }: { theme: string }) {
   const engine = useEngine();
   const s = useEngineSnapshot();
   const { kind, benchOnly } = s.source;
@@ -39,18 +40,18 @@ export function SignalBar() {
   return (
     <section
       aria-label="Eye control"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1.5 max-sm:gap-x-2 sm:gap-y-1.5 sm:px-8"
-      style={{ background: 'var(--nb-surface)', borderColor: 'var(--nb-line)' }}
+      className="nb-glass relative isolate flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-1.5 max-sm:gap-x-2 sm:gap-y-1.5 sm:px-8"
+      style={{ borderColor: 'var(--nb-line)' }}
     >
       <div className="flex items-center gap-3 max-sm:w-full">
         <SourceBadge kind={kind} />
-        <QualityBadge tier={s.quality.tier} silent={s.silent} />
+        <QualityBadge tier={s.quality.tier} silent={s.silent} bench={benchOnly} />
       </div>
 
       <Switch label="Eye control" checked={s.armed} disabled={!canControl(s.source)} onChange={(on) => engine.setArmed(on)} />
 
-      <div className="flex min-w-0 flex-1 basis-56 items-center gap-2.5 max-sm:basis-[8.5rem] max-sm:gap-1">
-        <span className="shrink-0" style={{ color: last?.allowed ? 'var(--nb-accent-ink)' : 'var(--nb-muted)' }}>
+      <div className="flex min-h-10 min-w-0 flex-1 basis-32 items-center gap-2.5 max-sm:basis-[8.5rem] max-sm:gap-1">
+        <span className="shrink-0" style={{ color: last?.allowed ? 'var(--nb-ok)' : 'var(--nb-muted)' }}>
           <EyeIndicator key={last?.id ?? 0} gesture={last ? asCommand(last.gesture) : null} />
         </span>
         <p
@@ -73,13 +74,14 @@ export function SignalBar() {
                   ? BENCH_ONLY_TEXT
                   : kind === 'DISCONNECTED'
                     ? 'Choose a source under Device.'
-                    : 'Waiting for an eye movement.'}
+                    : 'Waiting for a movement.'}
             </span>
           )}
         </p>
       </div>
 
       <SimulatePad />
+      <SignalEdge theme={theme} />
     </section>
   );
 }

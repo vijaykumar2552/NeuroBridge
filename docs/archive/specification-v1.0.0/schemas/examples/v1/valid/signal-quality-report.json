@@ -1,0 +1,16 @@
+{
+  "tier": "fair",
+  "noise": 8.4,
+  "unrest": 11.2,
+  "mainsIn": 11,
+  "mainsOut": 0.3,
+  "drift": 61.5,
+  "saturation": null,
+  "lossRatio": 0,
+  "flatline": false,
+  "issues": [
+    "The resting level is drifting."
+  ],
+  "atMs": 8200,
+  "unit": "uV"
+}

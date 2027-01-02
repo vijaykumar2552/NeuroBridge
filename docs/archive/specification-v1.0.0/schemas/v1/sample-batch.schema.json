@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/sample-batch.schema.json",
+  "title": "Sample batch",
+  "description": "A run of samples with everything needed to understand them. For files, tests and the optional transport; inside the app samples are passed one by one.",
+  "x-owner": "Team A (A1, A2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "streamId",
+    "sequence",
+    "stage",
+    "source",
+    "filters",
+    "samples"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-sample-batch"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "streamId": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Counts batches of one stream from 0 without a hole."
+    },
+    "stage": {
+      "enum": [
+        "raw",
+        "processed"
+      ]
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/sourceDescriptor"
+    },
+    "filters": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/filterSettings"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "samples": {
+      "type": "array",
+      "items": true,
+      "minItems": 1,
+      "maxItems": 5000
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "raw"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "filters": {
+            "type": "null"
+          },
+          "samples": {
+            "items": {
+              "$ref": "raw-eog-sample.schema.json"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "filters": {
+            "$ref": "common.schema.json#/$defs/filterSettings"
+          },
+          "samples": {
+            "items": {
+              "$ref": "processed-eog-sample.schema.json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

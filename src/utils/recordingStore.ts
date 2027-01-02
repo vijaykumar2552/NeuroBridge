@@ -139,8 +139,11 @@ export class RecordingStore {
   private kept = new Map<string, number>();
   private locks = new Map<string, () => void>();
 
-  /** Stores what is new since the last time. Rejects when the browser did not take it; the next call tries all of it again. */
-  save(recording: SignalRecording, state: { complete: boolean }): Promise<void> {
+  /**
+   * `exported`: a download that was started before the recording could be stored.
+   * Stores what is new since the last time. Rejects when the browser did not take it; the next call tries all of it again.
+   */
+  save(recording: SignalRecording, state: { complete: boolean; exported?: ExportMark | null }): Promise<void> {
     return this.inTurn(async () => {
       const { id } = recording;
       const { frames, ...description } = recording;
@@ -154,7 +157,7 @@ export class RecordingStore {
         if (before && kept === undefined) throw new DOMException('Another recording has this name.', 'ConstraintError');
         const from = before ? kept! : 0;
         if (frameCount > from) chunks.put({ id, from, data: encodeFrames(frames, from, frameCount) } satisfies StoredChunk);
-        rows.put({ id, format: 1, complete: state.complete, interrupted: false, exported: before?.exported ?? null, frameCount, description: structuredClone(description) } satisfies StoredRecording);
+        rows.put({ id, format: 1, complete: state.complete, interrupted: false, exported: state.exported ?? before?.exported ?? null, frameCount, description: structuredClone(description) } satisfies StoredRecording);
       });
       this.kept.set(id, frameCount);
       if (state.complete) this.release(id);

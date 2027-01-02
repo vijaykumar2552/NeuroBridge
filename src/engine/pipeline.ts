@@ -71,6 +71,11 @@ export class SignalPipeline {
     return this.activeCalibration;
   }
 
+  /** A movement has begun and is not decided yet. */
+  get moving(): boolean {
+    return this.recognizer.isActive;
+  }
+
   setCalibration(calibration: ActiveCalibration): void {
     this.activeCalibration = calibration;
     this.recognizer = this.createRecognizer();
@@ -127,7 +132,9 @@ export class SignalPipeline {
     return new StreamingRecognizer(
       this.activeCalibration.thresholds,
       this.source.sampleRateHz,
-      this.source.kind === 'LIVE' || this.source.originKind === 'LIVE' ? 'NPG_LITE' : 'SIMULATED'
+      this.source.kind === 'LIVE' || this.source.originKind === 'LIVE' ? 'NPG_LITE' : 'SIMULATED',
+      {},
+      { uV: 'µV', counts: 'counts', unknown: '(unit not known)' }[this.source.unit]
     );
   }
 

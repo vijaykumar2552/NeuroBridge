@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/recognition-event.schema.json",
+  "title": "Recognition event",
+  "description": "One finished segment and its classification, before the command gate. Same shape as RecognitionEvent in src/engine/streamingRecognizer.ts.",
+  "x-owner": "Team B (B1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "startMs",
+    "endMs",
+    "result",
+    "blinkWidthMs"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Counts up within one recogniser."
+    },
+    "startMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "endMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gesture",
+        "activatedCommand",
+        "requiresConfirmation",
+        "confidence",
+        "confidenceBreakdown",
+        "reason",
+        "metrics",
+        "source"
+      ],
+      "properties": {
+        "gesture": {
+          "$ref": "common.schema.json#/$defs/gestureLabel"
+        },
+        "activatedCommand": {
+          "type": "boolean",
+          "description": "Clear enough to be offered to the gate. Not yet a command."
+        },
+        "requiresConfirmation": {
+          "type": "boolean",
+          "description": "Only used by the calibration test bench."
+        },
+        "confidence": {
+          "$ref": "common.schema.json#/$defs/ratio"
+        },
+        "confidenceBreakdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "thresholdMargin",
+            "noiseSeparation",
+            "channelPurity"
+          ],
+          "properties": {
+            "thresholdMargin": {
+              "$ref": "common.schema.json#/$defs/ratio"
+            },
+            "noiseSeparation": {
+              "$ref": "common.schema.json#/$defs/ratio"
+            },
+            "channelPurity": {
+              "$ref": "common.schema.json#/$defs/ratio"
+            },
+            "timingMatch": {
+              "$ref": "common.schema.json#/$defs/ratio"
+            }
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plain language."
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "peakH",
+            "peakV",
+            "baselineH",
+            "baselineV",
+            "diffRmsNoiseUv",
+            "crossTalkRatio",
+            "peakCountV",
+            "peakGapMs"
+          ],
+          "properties": {
+            "peakH": {
+              "type": "number",
+              "description": "Largest horizontal distance from rest, signed."
+            },
+            "peakV": {
+              "type": "number",
+              "description": "Largest vertical distance from rest, signed."
+            },
+            "baselineH": {
+              "type": "number",
+              "description": "Resting level used."
+            },
+            "baselineV": {
+              "type": "number",
+              "description": "Resting level used."
+            },
+            "diffRmsNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Root mean square of sample differences, in the unit of the source despite its name."
+            },
+            "crossTalkRatio": {
+              "$ref": "common.schema.json#/$defs/ratio",
+              "description": "Smaller peak divided by larger peak."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks found."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Time between the first two vertical peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time between the first two vertical peaks."
+            }
+          }
+        },
+        "source": {
+          "enum": [
+            "SIMULATED",
+            "NPG_LITE"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "activatedCommand": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "gesture": {
+            "$ref": "common.schema.json#/$defs/commandLabel"
+          }
+        }
+      }
+    },
+    "blinkWidthMs": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "description": "Full width at half height of the first vertical peak."
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Full width at half height of the first vertical peak."
+    },
+    "recognizer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/semver"
+        }
+      }
+    }
+  }
+}

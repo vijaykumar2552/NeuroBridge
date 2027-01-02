@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/recording-metadata.schema.json",
+  "title": "Recording metadata",
+  "description": "Everything about a recording except its samples. Same shape as SignalRecording without frames.",
+  "x-owner": "Team A (A3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "origin",
+    "unit",
+    "sampleRateHz",
+    "offset",
+    "recordedAt",
+    "markers"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Name for display. Must not contain the name of a person."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/origin"
+    },
+    "unit": {
+      "$ref": "common.schema.json#/$defs/storedUnit"
+    },
+    "sampleRateHz": {
+      "type": "number",
+      "minimum": 60,
+      "maximum": 5000,
+      "description": "Nominal samples per second."
+    },
+    "offset": {
+      "type": "number",
+      "description": "Constant that was subtracted before filtering."
+    },
+    "recordedAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/utcTime"
+        },
+        {
+          "const": ""
+        }
+      ],
+      "description": "Start of the recording. Empty only for imported files that do not say it."
+    },
+    "channels": {
+      "$ref": "common.schema.json#/$defs/channelRouting"
+    },
+    "filters": {
+      "$ref": "common.schema.json#/$defs/filterSettings"
+    },
+    "markers": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/marker"
+      }
+    }
+  }
+}

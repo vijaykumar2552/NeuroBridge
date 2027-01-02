@@ -1,0 +1,43 @@
+{
+  "format": "neurobridge-request",
+  "version": 1,
+  "contractVersion": "1.1.0",
+  "requestId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+  "operation": "recognition.classify",
+  "sentAt": "2027-01-01T09:30:00.000Z",
+  "payload": {
+    "format": "neurobridge-model-input",
+    "version": 1,
+    "featureSet": {
+      "id": "nb-eog-segment",
+      "version": 1
+    },
+    "startMs": 1416,
+    "endMs": 2096,
+    "features": [
+      -1.72,
+      0.06,
+      -1.72,
+      0.04,
+      -0.05,
+      0.06,
+      0.07,
+      0,
+      0,
+      0,
+      0,
+      0.68
+    ],
+    "source": {
+      "kind": "SIMULATED",
+      "unit": "uV",
+      "sampleRateHz": 250,
+      "filters": {
+        "notchEnabled": true,
+        "notchHz": 50,
+        "lowPassHz": 20
+      }
+    },
+    "calibrationProfileId": "prof-1767259900000-12"
+  }
+}

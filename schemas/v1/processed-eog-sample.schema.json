@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/processed-eog-sample.schema.json",
+  "title": "Processed EOG sample",
+  "description": "One sample after offset removal and the real-time filter chain. Same shape as PipelineSample; baseH and baseV are added later by the recogniser.",
+  "x-owner": "Team A (A2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "timeMs",
+    "rawH",
+    "rawV",
+    "h",
+    "v"
+  ],
+  "properties": {
+    "timeMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "rawH": {
+      "type": "number",
+      "description": "Unchanged h of the raw sample."
+    },
+    "rawV": {
+      "type": "number",
+      "description": "Unchanged v of the raw sample."
+    },
+    "h": {
+      "type": "number",
+      "description": "Filtered horizontal value, offset removed."
+    },
+    "v": {
+      "type": "number",
+      "description": "Filtered vertical value, offset removed."
+    },
+    "baseH": {
+      "type": "number",
+      "description": "Resting level of h. Written by the recogniser (B1), not by A2."
+    },
+    "baseV": {
+      "type": "number",
+      "description": "Resting level of v. Written by the recogniser (B1), not by A2."
+    }
+  },
+  "dependentRequired": {
+    "baseH": [
+      "baseV"
+    ],
+    "baseV": [
+      "baseH"
+    ]
+  }
+}

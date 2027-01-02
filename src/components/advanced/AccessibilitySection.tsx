@@ -4,7 +4,7 @@ import { Card, Segmented } from '../ui';
 import { Setting, SettingList, SettingsProps, SwitchControl, resetOf } from './parts';
 
 export const ACCESSIBILITY_KEYS: Array<keyof AppSettings> = [
-  'theme', 'contrast', 'textScale', 'motion', 'density', 'controlSize', 'highContrastFocus', 'scanHighlight', 'announceScan',
+  'theme', 'contrast', 'textScale', 'motion', 'effects', 'density', 'controlSize', 'highContrastFocus', 'scanHighlight', 'announceScan',
 ];
 
 const KEYS: Array<[string, string]> = [
@@ -35,6 +35,9 @@ export function AccessibilitySection(p: SettingsProps) {
           </Setting>
           <Setting name="Motion" help="Reduced stops animations and slows the signal picture to two updates per second." reset={resetOf(p, 'motion')}>
             <Segmented label="Motion" value={v.motion} onChange={(motion) => update({ motion })} options={[['system', 'System'], ['reduced', 'Reduced']]} />
+          </Setting>
+          <Setting name="3D and light effects" help="Automatic leaves out 3D pictures on computers that would struggle. Reduced motion and high contrast leave them out too." reset={resetOf(p, 'effects')}>
+            <Segmented label="3D and light effects" value={v.effects} onChange={(effects) => update({ effects })} options={[['auto', 'Automatic'], ['full', 'Always'], ['off', 'Off']]} />
           </Setting>
         </SettingList>
       </Card>

@@ -10,6 +10,8 @@
  *   thresholds.
  */
 
+import { FileAnswers, FileNeedsAnswers, RATE_LIMITS, indexFromCounter, timingOf, timingWarnings } from './sampleTimes';
+
 export type SignalDatasetSource = 'SIMULATED' | 'IMPORTED_CSV';
 
 export type BaselineMethod = 'none' | 'moving_average' | 'median' | 'exponential';
@@ -872,7 +874,7 @@ export function processEogDataset(
  * Supports optional `#` comment lines, time in `ms` or `s`, and flexible
  * H-EOG / V-EOG header naming.
  */
-export function parseEogCsv(csvText: string, fileName = 'imported_eog.csv'): LabDataset {
+export function parseEogCsv(csvText: string, fileName = 'imported_eog.csv', answers?: FileAnswers): LabDataset {
   const warnings: string[] = [];
   const rawLines = csvText
     .replace(/\r\n/g, '\n')
@@ -928,6 +930,11 @@ export function parseEogCsv(csvText: string, fileName = 'imported_eog.csv'): Lab
     });
   }
 
+  if (answers) {
+    hIdx = answers.horizontal;
+    vIdx = answers.vertical;
+  }
+  const counterIdx = header.indexOf('counter');
   // Fallback positional mapping if headers are generic
   const sampleCols = splitRow(rawLines[dataStartIdx]).length;
   if (hIdx === -1) {
@@ -938,21 +945,30 @@ export function parseEogCsv(csvText: string, fileName = 'imported_eog.csv'): Lab
     } else if (sampleCols === 2) {
       hIdx = 0;
       vIdx = 1;
-      warnings.push('No explicit time column found; assumed 250 Hz synthetic sample spacing.');
     } else {
       hIdx = 0;
-      warnings.push('Single-column CSV imported as H-EOG with zeroed V-EOG and assumed 250 Hz spacing.');
     }
   }
+  // How many samples per second a file without times holds is asked, never assumed.
+  const dataRows = rawLines.slice(dataStartIdx).map(splitRow);
+  if (timeIdx === -1 && !answers) {
+    throw new FileNeedsAnswers({ columns: hasHeader ? header : header.map((_, i) => `column ${i + 1}`), horizontal: hIdx, vertical: vIdx, rows: dataRows.length });
+  }
+  const counted = timeIdx === -1 && counterIdx >= 0 ? indexFromCounter(dataRows.map((r) => Number(r[counterIdx]))) : null;
+  if (timeIdx === -1) warnings.push(`The file holds no times. They were calculated with the ${answers!.sampleRateHz} samples per second you entered.`);
+  if (vIdx < 0) warnings.push('The file has one channel. The vertical one is shown as zero.');
 
   const samples: LabRawSample[] = [];
   let skippedRows = 0;
 
-  for (let r = dataStartIdx; r < rawLines.length; r++) {
-    const cols = splitRow(rawLines[r]);
-    const hVal = Number(cols[hIdx]);
-    const vVal = vIdx >= 0 ? Number(cols[vIdx]) : 0;
-    const rawT = timeIdx >= 0 ? Number(cols[timeIdx]) : (samples.length * 1000) / 250;
+  for (let r = 0; r < dataRows.length; r++) {
+    const cols = dataRows[r];
+    // An empty cell is no number. Number('') would make it a zero that nobody measured.
+    const cell = (at: number) => (cols[at] ? Number(cols[at]) : NaN);
+    const hVal = cell(hIdx);
+    const vVal = vIdx >= 0 ? cell(vIdx) : 0;
+    const place = counted ? counted.index[r] : r;
+    const rawT = timeIdx >= 0 ? cell(timeIdx) : place < 0 ? NaN : (place * 1000) / answers!.sampleRateHz;
 
     if (!Number.isFinite(hVal) || !Number.isFinite(vVal) || !Number.isFinite(rawT)) {
       skippedRows++;
@@ -973,19 +989,15 @@ export function parseEogCsv(csvText: string, fileName = 'imported_eog.csv'): Lab
     warnings.push(`Skipped ${skippedRows} malformed or non-numeric row(s).`);
   }
 
-  // Normalize start time to 0 ms and infer sample rate from median delta-t
+  // Times start at 0 ms. The rate comes from the ordinary steps between them.
   const t0 = samples[0].timeMs;
-  const deltas: number[] = [];
-  for (let i = 0; i < samples.length; i++) {
-    samples[i].timeMs = Number((samples[i].timeMs - t0).toFixed(3));
-    if (i > 0) {
-      const dt = samples[i].timeMs - samples[i - 1].timeMs;
-      if (dt > 0) deltas.push(dt);
-    }
-  }
-  deltas.sort((a, b) => a - b);
-  const medianDt = deltas.length > 0 ? deltas[deltas.length >> 1] : 4;
-  const inferredFs = Math.max(10, Math.min(2000, Math.round(1000 / medianDt)));
+  for (const s of samples) s.timeMs = Number((s.timeMs - t0).toFixed(3));
+  const timing = timingOf(samples.map((s) => s.timeMs));
+  if (!timing) throw new Error('The times in this file do not rise, so its sample rate is not known.');
+  const inferredFs = Math.round(timing.hz);
+  if (inferredFs < 10 || inferredFs > RATE_LIMITS.max) throw new Error(`A sample rate of ${inferredFs} Hz is outside the supported range (10 to ${RATE_LIMITS.max} Hz).`);
+  warnings.push(...timingWarnings(timing));
+  if (timing.missing > 0) warnings.push('The filters of the Lab run across the missing samples, so the filtered line is not reliable beside them.');
 
   return {
     id: `csv-${Date.now()}`,

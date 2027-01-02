@@ -21,7 +21,7 @@ export function TimingSection(p: SettingsProps & { onNavigate: (view: ViewId) =>
           <Setting name="Time per key" help="How long each key stays highlighted once a row is chosen in Write." reset={resetOf(p, 'keyIntervalMs')}>
             <div className="space-y-2">
               <label className="nb-check text-sm">
-                <input type="checkbox" style={{ accentColor: 'var(--nb-accent)' }} checked={v.keyIntervalMs === null} onChange={(e) => update({ keyIntervalMs: e.target.checked ? null : v.scanIntervalMs })} />
+                <input type="checkbox" checked={v.keyIntervalMs === null} onChange={(e) => update({ keyIntervalMs: e.target.checked ? null : v.scanIntervalMs })} />
                 Same as for rows
               </label>
               {v.keyIntervalMs !== null && <SliderControl name="Time per key" value={v.keyIntervalMs} range={SETTING_RANGE.scanIntervalMs} format={seconds} onChange={(keyIntervalMs) => update({ keyIntervalMs })} />}
@@ -44,7 +44,7 @@ export function TimingSection(p: SettingsProps & { onNavigate: (view: ViewId) =>
           <Setting name="Pause between key selections" help="The same protection for a switch, the Space key and the Select button in Write. Helps when a switch bounces." reset={resetOf(p, 'keyGuardMs')}>
             <div className="space-y-2">
               <label className="nb-check text-sm">
-                <input type="checkbox" style={{ accentColor: 'var(--nb-accent)' }} checked={v.keyGuardMs === null} onChange={(e) => update({ keyGuardMs: e.target.checked ? null : v.dwellGuardMs })} />
+                <input type="checkbox" checked={v.keyGuardMs === null} onChange={(e) => update({ keyGuardMs: e.target.checked ? null : v.dwellGuardMs })} />
                 Same as for eye commands
               </label>
               {v.keyGuardMs !== null && <SliderControl name="Pause between key selections" value={v.keyGuardMs} range={SETTING_RANGE.dwellGuardMs} format={millis} onChange={(keyGuardMs) => update({ keyGuardMs })} />}
@@ -72,6 +72,11 @@ export function TimingSection(p: SettingsProps & { onNavigate: (view: ViewId) =>
           <Setting name="Short messages stay for" tag="development" help="How long notes such as “Message saved” stay in the corner of the screen." reset={resetOf(p, 'feedbackMs')}>
             <ChoiceControl name="Short messages stay for" value={v.feedbackMs} options={SETTING_CHOICES.feedbackMs.map((n) => [n, `${n / 1000} seconds`] as const)} onChange={(n) => update({ feedbackMs: Number(n) })} />
           </Setting>
+          <Setting
+            name="Choosing by looking (dwell)"
+            tag="unavailable"
+            help="NeuroBridge measures that the eyes move, not where on the screen they rest. So looking at a button for a while cannot press it. Scanning does this work instead: the highlight waits on each choice for the time set above."
+          />
           <Setting
             name="Switch off when idle"
             tag="unavailable"

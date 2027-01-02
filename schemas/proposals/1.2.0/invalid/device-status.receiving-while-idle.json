@@ -1,0 +1,24 @@
+{
+  "format": "neurobridge-device-status",
+  "version": 1,
+  "at": "2027-01-01T17:00:00.000Z",
+  "streamId": null,
+  "phase": "idle",
+  "transport": "usb",
+  "receiving": true,
+  "unreadable": false,
+  "interrupted": true,
+  "channelCount": 6,
+  "benchOnly": null,
+  "batteryPercent": null,
+  "counters": {
+    "received": 5000,
+    "lost": 3,
+    "malformed": 0
+  },
+  "reconnections": 1,
+  "problem": {
+    "code": "link-lost",
+    "text": "The cable was pulled out."
+  }
+}

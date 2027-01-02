@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/signal-quality-report.schema.json",
+  "title": "Signal quality report",
+  "description": "Result of assessQuality in src/engine/quality.ts. Amplitudes are in the unit of the source.",
+  "x-owner": "Team A (A2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tier",
+    "noise",
+    "unrest",
+    "mainsIn",
+    "mainsOut",
+    "drift",
+    "saturation",
+    "lossRatio",
+    "flatline",
+    "issues"
+  ],
+  "properties": {
+    "tier": {
+      "$ref": "common.schema.json#/$defs/qualityTier"
+    },
+    "noise": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Estimated broadband noise, standard deviation."
+    },
+    "unrest": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Standard deviation around the resting level outside movements."
+    },
+    "mainsIn": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Mains amplitude before filtering."
+    },
+    "mainsOut": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Mains amplitude after filtering."
+    },
+    "drift": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Movement of the resting level in the window."
+    },
+    "saturation": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of samples at the converter limits. Null when the limits are not known."
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Share of samples at the converter limits. Null when the limits are not known."
+    },
+    "lossRatio": {
+      "$ref": "common.schema.json#/$defs/ratio",
+      "description": "Share of expected samples that are missing or were rejected."
+    },
+    "flatline": {
+      "type": "boolean",
+      "description": "A channel does not move."
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Finding in plain language."
+      },
+      "description": "Most important first."
+    },
+    "atMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "unit": {
+      "$ref": "common.schema.json#/$defs/unit"
+    }
+  }
+}

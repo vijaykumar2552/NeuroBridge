@@ -15,6 +15,8 @@ export interface RecordingEntry {
   /** Where it is apart from the memory of this page. `file`: opened from a file, which still exists. */
   kept: 'saving' | 'browser' | 'file' | SaveProblem;
   exported: ExportMark | null;
+  /** The browser refused to store `exported`, so it is known only until the page is left. */
+  exportUnsaved?: boolean;
   interrupted: boolean;
   /** Stored samples that could not be read again. */
   missing: number;
@@ -25,6 +27,8 @@ export const notExported = (e: RecordingEntry) => e.kept !== 'file' && e.exporte
 
 export interface RecordingsController {
   entries: RecordingEntry[];
+  /** The browser is still reading what it has stored. Until then an empty list does not mean that there are none. */
+  loading: boolean;
   full: boolean;
   /** Why the running recording is not being kept, or null. */
   runningProblem: SaveProblem | null;
@@ -56,6 +60,7 @@ function useLeaveWarning(active: boolean, beforeAsking: () => void): void {
 export function useRecordings(engine: EogEngine, running: boolean, onRecovered: (r: SignalRecording) => void): RecordingsController {
   const [store] = useState(() => new RecordingStore());
   const [entries, setEntries] = useState<RecordingEntry[]>([]);
+  const [loading, setLoading] = useState(true);
   const [runningProblem, setRunningProblem] = useState<SaveProblem | null>(null);
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const current = useRef(entries);
@@ -83,15 +88,18 @@ export function useRecordings(engine: EogEngine, running: boolean, onRecovered: 
       });
       const interrupted = found.filter((f) => f.justRecovered);
       interrupted.forEach((f) => recovered.current(f.recording));
-      if (interrupted.length > 0) toast('A recording was interrupted. What had been saved of it is under Device.');
+      if (interrupted.length > 0) toast('A recording was interrupted. What had been saved of it is under Recordings.');
     };
-    store.load((late) => take([late])).then(
-      ({ recordings, unreadable }) => {
-        take(recordings);
-        if (!gone && unreadable > 0) setLoadProblem(`${unreadable === 1 ? 'One recording' : `${unreadable} recordings`} from an earlier visit cannot be read. Nothing was deleted.`);
-      },
-      () => !gone && setLoadProblem('Recordings from an earlier visit cannot be read, because this browser does not open its storage.')
-    );
+    store
+      .load((late) => take([late]))
+      .then(
+        ({ recordings, unreadable }) => {
+          take(recordings);
+          if (!gone && unreadable > 0) setLoadProblem(`${unreadable === 1 ? 'One recording' : `${unreadable} recordings`} from an earlier visit cannot be read. Nothing was deleted.`);
+        },
+        () => !gone && setLoadProblem('Recordings from an earlier visit cannot be read, because this browser does not open its storage.')
+      )
+      .then(() => !gone && setLoading(false));
     return () => {
       gone = true;
     };
@@ -131,8 +139,10 @@ export function useRecordings(engine: EogEngine, running: boolean, onRecovered: 
   const saveFinished = useCallback(
     (recording: SignalRecording) => {
       update(recording.id, { kept: 'saving' });
-      store.save(recording, { complete: true }).then(
-        () => update(recording.id, { kept: 'browser' }),
+      // It may have been downloaded while the browser had no room for it. That note is stored with it.
+      const exported = current.current.find((e) => e.recording.id === recording.id)?.exported;
+      store.save(recording, { complete: true, exported }).then(
+        () => update(recording.id, { kept: 'browser', ...(exported ? { exportUnsaved: false } : {}) }),
         (e) => update(recording.id, { kept: saveProblem(e) })
       );
     },
@@ -163,8 +173,16 @@ export function useRecordings(engine: EogEngine, running: boolean, onRecovered: 
       if (result.ok) {
         const exported: ExportMark = { format, at: new Date().toISOString() };
         update(id, { exported });
-        // If this fails, the next visit asks for a download again, which is the safe side.
-        if (entry.kept !== 'file') store.markExported(id, exported).catch(() => undefined);
+        // If this fails, the next visit asks for a download again, which is the safe side. It must not come as a surprise.
+        if (entry.kept !== 'file') {
+          store.markExported(id, exported).then(
+            () => update(id, { exportUnsaved: false }),
+            () => {
+              update(id, { exportUnsaved: true });
+              toast('This browser could not store that a download was started. The recording itself is unchanged.');
+            }
+          );
+        }
       }
       return result;
     },
@@ -209,7 +227,7 @@ export function useRecordings(engine: EogEngine, running: boolean, onRecovered: 
 
   const full = entries.length >= MAX_RECORDINGS;
   return useMemo(
-    () => ({ entries, full, runningProblem, loadProblem, keep, open, download, remove, clear }),
-    [clear, download, entries, full, keep, loadProblem, open, remove, runningProblem]
+    () => ({ entries, loading, full, runningProblem, loadProblem, keep, open, download, remove, clear }),
+    [clear, download, entries, full, keep, loadProblem, loading, open, remove, runningProblem]
   );
 }

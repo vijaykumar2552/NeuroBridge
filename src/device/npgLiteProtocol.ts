@@ -16,7 +16,8 @@
  * Samples are 12-bit ADC codes at a nominal 500 per second. The firmware does not
  * report the active rate or the amplifier gain, so values are never shown as uV.
  *
- * Status: tested with synthetic byte streams only, never with a physical device.
+ * Status: tested with synthetic byte streams. One physical board sent data by USB on 2026-12-27,
+ * without electrodes. Bluetooth was never tested with a physical board.
  */
 
 export const NPG_LITE = {
@@ -100,6 +101,8 @@ export class CounterUnwrapper {
   private pause = 0;
   /** Samples the counter skipped. */
   lost = 0;
+  /** Places at which it skipped some. */
+  jumps = 0;
   /** Samples that may be missing besides, judged by time alone. Never part of `lost`. */
   suspected = 0;
   /** The last sample came after a pause long enough to hide a whole turn. */
@@ -155,6 +158,7 @@ export class CounterUnwrapper {
     this.passOver(step);
     this.index += step;
     this.lost += step - 1;
+    if (step > 1) this.jumps += 1;
     this.last = counter;
     return this.index;
   }
@@ -191,6 +195,7 @@ export class CounterUnwrapper {
     this.pause = 0;
     this.afterPause = false;
     this.lost = 0;
+    this.jumps = 0;
     this.suspected = 0;
   }
 }

@@ -1,0 +1,8 @@
+{
+  "expect": "additionalProperties",
+  "data": {
+    "timestamp": 1500,
+    "horizontal": 1,
+    "vertical": 2
+  }
+}

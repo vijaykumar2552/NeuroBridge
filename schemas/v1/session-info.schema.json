@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/session-info.schema.json",
+  "title": "Recording session",
+  "description": "One sitting with one set-up. Not the same as SessionRecord, which is the activity history of the app. Encodes the electrode safety rules.",
+  "x-owner": "Team A (A3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "id",
+    "evidenceClass",
+    "participantCode",
+    "startedAt",
+    "endedAt",
+    "appVersion",
+    "device",
+    "electrodesAttached",
+    "approvals",
+    "calibrationProfileId",
+    "recordingIds"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-session"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "evidenceClass": {
+      "enum": [
+        "synthetic",
+        "bench",
+        "human_study"
+      ]
+    },
+    "participantCode": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/participantCode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "startedAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "endedAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/utcTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "appVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Version or commit of the software."
+    },
+    "device": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "board",
+            "firmware",
+            "transport",
+            "channelCount"
+          ],
+          "properties": {
+            "board": {
+              "type": "string",
+              "maxLength": 80,
+              "description": "Model as printed."
+            },
+            "firmware": {
+              "type": "string",
+              "maxLength": 80,
+              "description": "What the board answered, or its file name."
+            },
+            "transport": {
+              "enum": [
+                "usb",
+                "bluetooth"
+              ]
+            },
+            "channelCount": {
+              "enum": [
+                3,
+                6
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "electrodesAttached": {
+      "type": "boolean",
+      "description": "Electrodes were on a person."
+    },
+    "approvals": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "consentRef",
+            "ethicsRef",
+            "electricalSafetyRef"
+          ],
+          "properties": {
+            "consentRef": {
+              "$ref": "common.schema.json#/$defs/id"
+            },
+            "ethicsRef": {
+              "$ref": "common.schema.json#/$defs/id"
+            },
+            "electricalSafetyRef": {
+              "$ref": "common.schema.json#/$defs/id"
+            }
+          },
+          "description": "References only. The documents stay outside the project."
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "References only. The documents stay outside the project."
+    },
+    "calibrationProfileId": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recordingIds": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/id"
+      },
+      "uniqueItems": true
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "No personal data."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "evidenceClass": {
+            "const": "human_study"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "participantCode": {
+            "$ref": "common.schema.json#/$defs/participantCode"
+          },
+          "approvals": {
+            "type": "object"
+          },
+          "device": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "participantCode": {
+            "type": "null"
+          },
+          "electrodesAttached": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "electrodesAttached": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidenceClass": {
+            "const": "human_study"
+          },
+          "device": {
+            "type": "object",
+            "properties": {
+              "transport": {
+                "const": "bluetooth"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidenceClass": {
+            "const": "synthetic"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "device": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

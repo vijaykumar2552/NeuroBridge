@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/recognition-context.schema.json",
+  "title": "Recognition context",
+  "description": "Under which settings a movement was judged. Makes a result traceable. Never used to decide.",
+  "x-owner": "Project lead (pipeline)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "streamId",
+    "sessionId",
+    "appVersion",
+    "sourceKind",
+    "unit",
+    "sampleRateHz",
+    "filters",
+    "calibrationProfileId",
+    "model"
+  ],
+  "properties": {
+    "streamId": {
+      "$ref": "common.schema.json#/$defs/id",
+      "description": "One run of one signal source. New with every connection and every change of source. Signal times and event numbers count within it."
+    },
+    "sessionId": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "session-info of this sitting. Null when none was opened."
+    },
+    "appVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Version or commit of the software. Fixes type, quality and order of the filters too."
+    },
+    "sourceKind": {
+      "$ref": "common.schema.json#/$defs/sourceKind"
+    },
+    "unit": {
+      "$ref": "common.schema.json#/$defs/storedUnit"
+    },
+    "sampleRateHz": {
+      "type": "number",
+      "minimum": 60,
+      "maximum": 5000,
+      "description": "Nominal samples per second and channel."
+    },
+    "filters": {
+      "$ref": "common.schema.json#/$defs/filterSettings"
+    },
+    "calibrationProfileId": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null: the standard limits were used. A changed calibration is a new profile with a new id."
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "modelId",
+            "modelVersion"
+          ],
+          "properties": {
+            "modelId": {
+              "$ref": "common.schema.json#/$defs/id"
+            },
+            "modelVersion": {
+              "$ref": "common.schema.json#/$defs/semver"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null: the threshold recogniser decided, without a model."
+    }
+  },
+  "if": {
+    "properties": {
+      "sourceKind": {
+        "const": "DISCONNECTED"
+      }
+    }
+  },
+  "then": false
+}

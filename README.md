@@ -6,7 +6,7 @@ NeuroBridge explores communication by eye movement. EOG (electrooculography) mea
 
 > **Research and software prototype. Not a medical device, not clinically validated, not an alarm.** It has never been used with real eye signals or by the people it is meant for. Nobody may rely on it to call for help. **Do not connect electrodes to a person**, see [hardware safety](#hardware-safety).
 
-![Dashboard, Read, Write and Help, shown with the built-in simulator](docs/ui/final-overview.jpg)
+![Dashboard, Read, Write and Help, shown with the built-in simulator](docs/ui/premium-overview.jpg)
 
 ## The problem
 
@@ -27,10 +27,13 @@ Some people can neither speak nor use their hands, but can still move their eyes
 | Read | Reads texts aloud, controlled by movements |
 | Write | Scanning keyboard with word suggestions; asks before speaking |
 | Help | Spoken requests, always confirmed first. It calls and messages nobody |
-| Signal | Simulator, signal monitor, processing lab, calibration, quality check |
-| Recording | Up to five recordings in the browser, CSV export, replay |
-| Device | NPG Lite board by USB or Bluetooth, with diagnostics |
-| Settings | Timing, scanning, speech, themes, text size, reduced motion |
+| Phrases | Whole sentences chosen by eye, and a library of every phrase, saved message and request |
+| Signal | Simulator, control centre, signal monitor, waveforms of every input, frequency spectrum, processing lab, calibration, quality check |
+| Recognition | Every recognised movement with its confidence and the reason why it was used or not. Fixed rules, **no trained AI model**; errors can be counted for the simulator only |
+| Recording | Up to five recordings in the browser, marks, a look into every sample, CSV and JSON export, replay, quality report |
+| Device | NPG Lite board by USB or Bluetooth. A Hardware Centre with USB diagnostics, connection check and signal quality |
+| Settings | Timing, scanning, speech, themes, text size, reduced motion, with an overview of everything that was changed |
+| Navigation | Seven groups, search with Ctrl K, favourites, a menu of its own for phones |
 
 | Movement | Meaning |
 |---|---|
@@ -61,7 +64,7 @@ NPG Lite ──┘
 
 There is no server. One engine owns the signal for the whole app. The command gate is the last safety check before anything happens. More in the [architecture](docs/40_HOUR/ARCHITECTURE.md).
 
-**Technology:** React 19, TypeScript (strict), Vite 8, Tailwind CSS 4, Web Serial, Web Bluetooth, Web Speech and IndexedDB. The shipped application contains only React, its scheduler and Lucide icons as libraries; see [dependencies](docs/open_source/DEPENDENCIES.md).
+**Technology:** React 19, TypeScript (strict), Vite 8, Tailwind CSS 4, Web Serial, Web Bluetooth, Web Speech and IndexedDB. The shipped application contains React with its scheduler, Lucide icons, Motion, and three for the 3D pictures; see [dependencies](docs/open_source/DEPENDENCIES.md).
 
 ## Installation
 

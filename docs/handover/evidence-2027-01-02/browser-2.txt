@@ -1,0 +1,7 @@
+
+> neurobridge@0.0.0 e2e
+> tsx scripts/e2e.ts --part=2/3
+
+ok    every screen and section at 1280 × 800 (22.0 s)
+ok    calibration on the simulator (23.5 s)
+ok    write and speak a message with blinks only (28.2 s)

@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
+  Table2,
+  Zap,
   Download,
   FileSpreadsheet,
   ChevronDown,
@@ -8,8 +11,11 @@ import {
   SlidersHorizontal,
   Upload,
 } from 'lucide-react';
-import { PageHeader, Range, useMedia } from './ui';
+import { Card, PageHeader, Range, Segmented, Trace, useMedia } from './ui';
 import { LabChartViewMode, LabWaveformCanvas } from './LabWaveformCanvas';
+import { PipelineFlow, PipelineStage } from './PipelineFlow';
+import { FileQuestionForm } from './FileQuestionForm';
+import { FileAnswers, FileNeedsAnswers, FileQuestion } from '../utils/sampleTimes';
 import {
   BaselineMethod,
   DEFAULT_PROCESSING_PARAMS,
@@ -23,10 +29,6 @@ import {
 } from '../utils/eogSignalProcessing';
 import { exportDatasetAsRawCsv, getLabSampleDatasets } from '../data/eogLabSamples';
 
-interface SignalLabViewProps {
-  theme: 'light' | 'dark';
-}
-
 function triggerDownload(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -39,7 +41,7 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-export function SignalLabView({ theme }: SignalLabViewProps) {
+export function SignalLabView() {
   const sampleDatasets = useMemo(() => getLabSampleDatasets(), []);
   const [datasets, setDatasets] = useState<LabDataset[]>(sampleDatasets);
   const [selectedId, setSelectedId] = useState<string>(sampleDatasets[1].id); // Severe drift + 50 Hz showcases filtering cleanly
@@ -49,6 +51,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
   }));
   const [activePresetId, setActivePresetId] = useState<string>('drift_and_50hz');
   const [importError, setImportError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ text: string; name: string; question: FileQuestion } | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
   // Below the chart's own column the filters are folded, so the chart is seen first.
@@ -101,18 +104,29 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
     setParams((prev) => ({ ...prev, ...preset.params }));
   };
 
+  const importText = (text: string, name: string, answers?: FileAnswers) => {
+    try {
+      const parsed = parseEogCsv(text, name, answers);
+      setAsking(null);
+      setDatasets((prev) => [parsed, ...prev.filter((d) => d.id !== parsed.id)]);
+      setSelectedId(parsed.id);
+      setZoomSpan('full');
+      setExportNote(`Imported ${parsed.samples.length} samples from "${name}" (${answers ? '' : '~'}${parsed.sampleRateHz} Hz).`);
+    } catch (err) {
+      if (err instanceof FileNeedsAnswers) return setAsking({ text, name, question: err.question });
+      setImportError(err instanceof Error ? err.message : 'Unable to parse CSV file.');
+    }
+  };
+
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setImportError(null);
+    setAsking(null);
+    setExportNote(null);
     try {
-      const text = await file.text();
-      const parsed = parseEogCsv(text, file.name);
-      setDatasets((prev) => [parsed, ...prev.filter((d) => d.id !== parsed.id)]);
-      setSelectedId(parsed.id);
-      setZoomSpan('full');
-      setExportNote(`Imported ${parsed.samples.length} samples from "${file.name}" (~${parsed.sampleRateHz} Hz).`);
+      importText(await file.text(), file.name);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Unable to parse CSV file.');
     }
@@ -144,11 +158,24 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
       ? 'text-[var(--nb-bad)]'
       : result.quality.tier === 'Moderate Noise'
       ? 'text-[var(--nb-warn)]'
-      : 'text-[var(--nb-accent-ink)]';
+      : 'text-[var(--nb-ok)]';
+
+  // The steps in the order in which processEogDataset() runs them, with what really happened.
+  const bypassed = (start: string) => result.processingNotes.some((n) => n.startsWith(start));
+  const filterState = (on: boolean, value: string, start: string) => (!on ? null : bypassed(start) ? 'Skipped' : value);
+  const stages: PipelineStage[] = ([
+    ['Input', 'Unfiltered'],
+    ['Baseline', params.baselineMethod === 'none' ? null : params.subtractBaseline ? `Removed, ${params.baselineWindowMs} ms` : 'Shown only'],
+    ['High-pass', filterState(params.highPassEnabled, `${params.highPassCutoffHz.toFixed(2)} Hz`, 'High-pass bypassed')],
+    ['Notch', filterState(params.notchEnabled, `${params.notchFreqHz} Hz`, `${params.notchFreqHz} Hz notch bypassed`)],
+    ['Low-pass', filterState(params.lowPassEnabled, `${params.lowPassCutoffHz.toFixed(1)} Hz`, 'Low-pass bypassed')],
+    ['Slope', 'Change per second'],
+    ['Events', `${result.detectedEvents.length} found`],
+  ] as Array<[string, string | null]>).map(([name, state]) => ({ name, state }));
 
   const sourceTagTone =
     activeDataset.source === 'IMPORTED_CSV'
-      ? 'border-[var(--nb-channel-v)] bg-[var(--nb-surface)] text-[var(--nb-channel-v)]'
+      ? 'border-[var(--nb-channel-v)] bg-[var(--nb-surface)] text-[var(--nb-ink)]'
       : 'border-[var(--nb-warn)] bg-[var(--nb-warn-soft)] text-[var(--nb-warn)]';
 
   return (
@@ -161,7 +188,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
           <button
             type="button"
             onClick={handleExportProcessedCsv}
-            className="nb-btn nb-btn-small nb-btn-primary whitespace-nowrap"
+            className="nb-btn nb-btn-primary whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" />
             Export Processed CSV
@@ -169,7 +196,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
           <button
             type="button"
             onClick={handleExportAnalysisJson}
-            className="nb-btn nb-btn-small whitespace-nowrap"
+            className="nb-btn whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" />
             Export JSON Report
@@ -250,6 +277,11 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
           </span>
         </div>
 
+        {asking && (
+          <div className="mt-3">
+            <FileQuestionForm key={asking.name} name={asking.name} question={asking.question} onAnswer={(a) => importText(asking.text, asking.name, a)} onCancel={() => setAsking(null)} />
+          </div>
+        )}
         {importError && (
           <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-[var(--nb-bad)]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -267,8 +299,15 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
           </ul>
         )}
         {exportNote && !importError && (
-          <p className="mt-2 text-xs text-[var(--nb-accent-ink)]">{exportNote}</p>
+          <p role="status" className="mt-2 text-xs font-medium text-[var(--nb-ok)]">{exportNote}</p>
         )}
+      </section>
+
+      <section aria-label="Processing steps" className="nb-card p-3 sm:p-4">
+        <PipelineFlow dataset={activeDataset} params={params} result={result} stages={stages} />
+        <p className="nb-muted mt-3 text-xs leading-relaxed">
+          The output of every step, all at the same scale; the slope has its own. The Lab has no normalising step and does not recognise movements for eye control.
+        </p>
       </section>
 
       {/* Main Workspace */}
@@ -378,7 +417,6 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                 checked={params.subtractBaseline}
                 disabled={params.baselineMethod === 'none'}
                 onChange={(e) => updateParam('subtractBaseline', e.target.checked)}
-                className="accent-[var(--nb-accent)]"
               />
               Subtract estimated baseline
             </label>
@@ -398,8 +436,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                     type="checkbox"
                     checked={params.highPassEnabled}
                     onChange={(e) => updateParam('highPassEnabled', e.target.checked)}
-                    className="accent-[var(--nb-accent)]"
-                  />
+                      />
                   High-Pass
                 </label>
                 <span className="font-mono tabular-nums text-[var(--nb-muted)]">
@@ -426,8 +463,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                     type="checkbox"
                     checked={params.lowPassEnabled}
                     onChange={(e) => updateParam('lowPassEnabled', e.target.checked)}
-                    className="accent-[var(--nb-accent)]"
-                  />
+                      />
                   Low-Pass
                 </label>
                 <span className="font-mono tabular-nums text-[var(--nb-muted)]">
@@ -454,36 +490,10 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                     type="checkbox"
                     checked={params.notchEnabled}
                     onChange={(e) => updateParam('notchEnabled', e.target.checked)}
-                    className="accent-[var(--nb-accent)]"
-                  />
+                      />
                   Notch
                 </label>
-                <div className="inline-flex rounded border border-[var(--nb-line)] overflow-hidden font-mono text-xs">
-                  <button
-                    type="button"
-                    onClick={() => updateParam('notchFreqHz', 50)}
-                    aria-pressed={params.notchFreqHz === 50}
-                    className={`min-h-[var(--nb-target)] min-w-[var(--nb-target)] px-2 ${
-                      params.notchFreqHz === 50
-                        ? 'bg-[var(--nb-accent)] text-[var(--nb-on-accent)]'
-                        : 'bg-[var(--nb-sunken)] text-[var(--nb-muted)]'
-                    }`}
-                  >
-                    50 Hz
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateParam('notchFreqHz', 60)}
-                    aria-pressed={params.notchFreqHz === 60}
-                    className={`min-h-[var(--nb-target)] min-w-[var(--nb-target)] px-2 ${
-                      params.notchFreqHz === 60
-                        ? 'bg-[var(--nb-accent)] text-[var(--nb-on-accent)]'
-                        : 'bg-[var(--nb-sunken)] text-[var(--nb-muted)]'
-                    }`}
-                  >
-                    60 Hz
-                  </button>
-                </div>
+                <Segmented label="Experimental mains notch" value={String(params.notchFreqHz)} onChange={(v) => updateParam('notchFreqHz', Number(v) as 50 | 60)} options={[['50', '50 Hz'], ['60', '60 Hz']]} />
               </div>
               <div className="flex justify-between text-xs text-[var(--nb-muted)]">
                 <span>Notch Q</span>
@@ -506,7 +516,6 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                 type="checkbox"
                 checked={params.zeroPhase}
                 onChange={(e) => updateParam('zeroPhase', e.target.checked)}
-                className="accent-[var(--nb-accent)]"
               />
               Zero-phase pass (filtfilt)
             </label>
@@ -602,29 +611,16 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
           <div className="nb-card p-3 sm:p-6">
             {/* View Mode & Trace Toggles */}
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between pb-4 mb-4 border-b border-[var(--nb-line)]">
-              <div className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-[var(--nb-sunken)] p-1 self-start max-sm:flex max-sm:self-stretch">
-                {(
-                  [
-                    ['split', 'Before / After Split'],
-                    ['overlay', 'Overlay'],
-                    ['derivative', 'Derivative (d/dt)'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setViewMode(id)}
-                    aria-pressed={viewMode === id}
-                    className={`min-h-[var(--nb-target)] rounded-md px-3 py-1 max-sm:flex-auto text-xs font-semibold transition-colors whitespace-nowrap ${
-                      viewMode === id
-                        ? 'bg-[var(--nb-surface)] text-[var(--nb-accent-ink)] ring-1 ring-[var(--nb-accent)]'
-                        : 'text-[var(--nb-muted)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label="View"
+                value={viewMode}
+                options={[
+                  ['split', 'Before / After Split'],
+                  ['overlay', 'Overlay'],
+                  ['derivative', 'Derivative (d/dt)'],
+                ]}
+                onChange={setViewMode}
+              />
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -658,80 +654,37 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
             </div>
 
             {/* Trace Visibility Strip */}
-            <div className="flex flex-wrap items-center gap-x-4 mb-3 text-xs max-sm:grid max-sm:grid-cols-2">
-              <label className="nb-check text-[var(--nb-ink)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showHorizontal}
-                  onChange={(e) => setShowHorizontal(e.target.checked)}
-                  className="accent-[var(--nb-accent)]"
-                />
+            <div role="group" aria-label="Shown in the chart" className="mb-4 flex flex-wrap items-center gap-2">
+              <Trace checked={showHorizontal} onChange={setShowHorizontal} color="var(--nb-channel-h)">
                 H-EOG
-              </label>
-              <label className="nb-check text-[var(--nb-ink)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showVertical}
-                  onChange={(e) => setShowVertical(e.target.checked)}
-                  className="accent-[var(--nb-accent)]"
-                />
+              </Trace>
+              <Trace checked={showVertical} onChange={setShowVertical} color="var(--nb-channel-v)">
                 V-EOG
-              </label>
+              </Trace>
               {viewMode !== 'derivative' && (
                 <>
-                  <label className="nb-check text-[var(--nb-muted)] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showRaw}
-                      onChange={(e) => setShowRaw(e.target.checked)}
-                      className="accent-[var(--nb-accent)]"
-                    />
-                    Raw (Dashed)
-                  </label>
-                  <label className="nb-check text-[var(--nb-warn)] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showBaseline}
-                      onChange={(e) => setShowBaseline(e.target.checked)}
-                      className="accent-[var(--nb-accent)]"
-                    />
-                    Baseline (Amber)
-                  </label>
-                  <label className="nb-check text-[var(--nb-accent-ink)] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showFiltered}
-                      onChange={(e) => setShowFiltered(e.target.checked)}
-                      className="accent-[var(--nb-accent)]"
-                    />
-                    Filtered (Solid)
-                  </label>
+                  <Trace checked={showRaw} onChange={setShowRaw} color="var(--nb-line-strong)" dashed>
+                    Raw
+                  </Trace>
+                  <Trace checked={showBaseline} onChange={setShowBaseline} color="var(--nb-warn)" dashed>
+                    Baseline
+                  </Trace>
+                  <Trace checked={showFiltered} onChange={setShowFiltered}>
+                    Filtered
+                  </Trace>
                 </>
               )}
-              <label className="nb-check text-[var(--nb-ink)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showEvents}
-                  onChange={(e) => setShowEvents(e.target.checked)}
-                  className="accent-[var(--nb-accent)]"
-                />
+              <Trace checked={showEvents} onChange={setShowEvents}>
                 Events ({result.detectedEvents.length})
-              </label>
-              <label className="nb-check text-[var(--nb-bad)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showArtifacts}
-                  onChange={(e) => setShowArtifacts(e.target.checked)}
-                  className="accent-[var(--nb-accent)]"
-                />
+              </Trace>
+              <Trace checked={showArtifacts} onChange={setShowArtifacts}>
                 Artifacts ({result.artifactSegments.length})
-              </label>
+              </Trace>
             </div>
 
             <LabWaveformCanvas
               result={result}
               dataSource={activeDataset.source}
-              theme={theme}
               viewMode={viewMode}
               startMs={startMs}
               endMs={endMs}
@@ -747,7 +700,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
             />
 
             {/* Experimental Quality Summary Bar */}
-            <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[var(--nb-line)]">
+            <div className="nb-readout mt-4">
               <div>
                 <p className="text-xs font-medium text-[var(--nb-muted)]">
                   Quality Indicator
@@ -781,7 +734,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                 <p className="text-xs font-medium text-[var(--nb-muted)]">
                   Detected Candidates
                 </p>
-                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--nb-accent-ink)]">
+                <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--nb-ink)]">
                   {result.detectedEvents.length}
                 </p>
               </div>
@@ -797,10 +750,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
           </div>
 
           {/* Before vs After Amplitude & Derivative Metrics Table */}
-          <div className="nb-card p-4 sm:p-5">
-            <h3 className="text-sm font-semibold text-[var(--nb-ink)] mb-3">
-              Before vs. After Amplitude &amp; Derivative Metrics ({activeDataset.source === 'SIMULATED' ? 'SIMULATED' : 'IMPORTED CSV'})
-            </h3>
+          <Card title={`Before vs. After Amplitude & Derivative Metrics (${activeDataset.source === 'SIMULATED' ? 'SIMULATED' : 'IMPORTED CSV'})`} icon={Table2}>
             <table className="nb-table-stack w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--nb-line)] text-[var(--nb-muted)]">
@@ -815,30 +765,30 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                 <tr>
                   <th scope="row" className="py-2 pr-3 font-sans font-normal text-[var(--nb-ink)]">Peak-to-Peak (μV)</th>
                   <td data-label="H-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsH.peakToPeakUv.toFixed(1)}</td>
-                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-accent-ink)]">{result.processedMetricsH.peakToPeakUv.toFixed(1)}</td>
+                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsH.peakToPeakUv.toFixed(1)}</td>
                   <td data-label="V-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsV.peakToPeakUv.toFixed(1)}</td>
-                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-channel-v)]">{result.processedMetricsV.peakToPeakUv.toFixed(1)}</td>
+                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsV.peakToPeakUv.toFixed(1)}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-2 pr-3 font-sans font-normal text-[var(--nb-ink)]">Baseline Drift Range (μV)</th>
                   <td data-label="H-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsH.driftRangeUv.toFixed(1)}</td>
-                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-accent-ink)]">{result.processedMetricsH.driftRangeUv.toFixed(1)}</td>
+                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsH.driftRangeUv.toFixed(1)}</td>
                   <td data-label="V-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsV.driftRangeUv.toFixed(1)}</td>
-                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-channel-v)]">{result.processedMetricsV.driftRangeUv.toFixed(1)}</td>
+                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsV.driftRangeUv.toFixed(1)}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-2 pr-3 font-sans font-normal text-[var(--nb-ink)]">Diff-RMS Noise (μV)</th>
                   <td data-label="H-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsH.diffNoiseRmsUv.toFixed(1)}</td>
-                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-accent-ink)]">{result.processedMetricsH.diffNoiseRmsUv.toFixed(1)}</td>
+                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsH.diffNoiseRmsUv.toFixed(1)}</td>
                   <td data-label="V-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsV.diffNoiseRmsUv.toFixed(1)}</td>
-                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-channel-v)]">{result.processedMetricsV.diffNoiseRmsUv.toFixed(1)}</td>
+                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsV.diffNoiseRmsUv.toFixed(1)}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-2 pr-3 font-sans font-normal text-[var(--nb-ink)]">Max |d/dt| Slope (μV/s)</th>
                   <td data-label="H-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsH.maxAbsDerivativeUvPerSec}</td>
-                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-accent-ink)]">{result.processedMetricsH.maxAbsDerivativeUvPerSec}</td>
+                  <td data-label="H-EOG filtered" className="py-2 px-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsH.maxAbsDerivativeUvPerSec}</td>
                   <td data-label="V-EOG raw" className="py-2 px-3 text-[var(--nb-muted)]">{result.rawMetricsV.maxAbsDerivativeUvPerSec}</td>
-                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-channel-v)]">{result.processedMetricsV.maxAbsDerivativeUvPerSec}</td>
+                  <td data-label="V-EOG filtered" className="py-2 pl-3 font-semibold text-[var(--nb-ink)]">{result.processedMetricsV.maxAbsDerivativeUvPerSec}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-2 pr-3 font-sans font-normal text-[var(--nb-ink)]">RMS Amplitude (μV)</th>
@@ -849,14 +799,11 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                 </tr>
               </tbody>
             </table>
-          </div>
+          </Card>
 
           {/* Bottom Panels: Detected Experimental Events + Artifact Segments */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="nb-card p-5">
-              <h3 className="text-sm font-semibold text-[var(--nb-ink)]">
-                Detected Events — Experimental Candidates ({result.detectedEvents.length})
-              </h3>
+            <Card title={`Detected Events: Experimental Candidates (${result.detectedEvents.length})`} icon={Zap}>
               <p className="mt-0.5 text-xs text-[var(--nb-muted)] mb-3">
                 Rule-based exploratory candidates using your experimental thresholds — not clinical classifications.
               </p>
@@ -884,12 +831,9 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                         </p>
                       </div>
                       <span
-                        className={`font-mono font-semibold tabular-nums shrink-0 ${
-                          ev.channel === 'H-EOG'
-                            ? 'text-[var(--nb-accent-ink)]'
-                            : 'text-[var(--nb-channel-v)]'
-                        }`}
+                        className="flex shrink-0 items-center gap-2 font-mono font-semibold tabular-nums"
                       >
+                        <span aria-hidden="true" className="h-0.5 w-3 rounded-full" style={{ background: ev.channel === 'H-EOG' ? 'var(--nb-channel-h)' : 'var(--nb-channel-v)' }} />
                         {ev.peakUv >= 0 ? '+' : ''}
                         {ev.peakUv.toFixed(0)} μV
                       </span>
@@ -897,12 +841,9 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                   ))}
                 </ul>
               )}
-            </div>
+            </Card>
 
-            <div className="nb-card p-5">
-              <h3 className="text-sm font-semibold text-[var(--nb-ink)]">
-                Artifact Segments &amp; Processing Notes ({result.artifactSegments.length})
-              </h3>
+            <Card title={`Artifact Segments & Processing Notes (${result.artifactSegments.length})`} icon={Activity}>
               <p className="mt-0.5 text-xs text-[var(--nb-muted)] mb-3">
                 {result.quality.experimentalScoreNote}
               </p>
@@ -941,7 +882,7 @@ export function SignalLabView({ theme }: SignalLabViewProps) {
                 </p>
                 <p className="mt-1">{activeDataset.sourceNote}</p>
               </div>
-            </div>
+            </Card>
           </div>
         </section>
       </div>

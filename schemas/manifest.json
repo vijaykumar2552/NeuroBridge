@@ -1,0 +1,31 @@
+{
+  "contractVersion": "1.1.0",
+  "status": "proposed",
+  "files": {
+    "v1/api-request.schema.json": "bcefa78d63746efb94a293f518db4ef8ef0aff80bd9e0d76ad0dfe336df73bc5",
+    "v1/api-response.schema.json": "912ca8b247002915f5a795e349a69cab030758084707508ffb012eded02c0672",
+    "v1/calibration-file.schema.json": "607821049741c1b67cfe31050c860e8ea2867adadee8d4b0425f1ffada380dfb",
+    "v1/calibration-profile.schema.json": "cb7c3ff7b0be9ac9e5b14428310bcf5a607beb7998631288186f6284387397f9",
+    "v1/common.schema.json": "76ab37584d4d06fa531e183cf98cae0b098333137d1a67a581353951d051928b",
+    "v1/communication-command.schema.json": "55dd43dec7481d47a4e2cbdc96411c4ecb2c97bdb72edc9b1af4fb26be76a92b",
+    "v1/dataset-entry.schema.json": "9ff41480df382873bf1e3529a0190bb70871dd55ae39f8ceda71132828379e6b",
+    "v1/dataset-manifest.schema.json": "2e3d9bc558dfa450ca787d16e36d8d14974a96e2e5d3bf7af70b0482f447bcf0",
+    "v1/error-response.schema.json": "164d506f539566843a5227d048b7d1a8b588e04c9641a074a04cd4c20afbb488",
+    "v1/gesture-annotation.schema.json": "35c3b64a8f66600e6ad97ee17a439e9b0a7d4b3cdc6f742864771e33a62b177e",
+    "v1/model-input.schema.json": "2aaffaf752a51a9b7b18b7020ec2e4980a3ddc74b3ba6d36211c19181e74e749",
+    "v1/model-manifest.schema.json": "91a3ee686ca837971a2a049666447ca4eb1b13bd6f936eee419b865ee83eb015",
+    "v1/model-output.schema.json": "b13f41b3d81ecbb01d308ef85021ced551e1f534243c5802aa918045ea73651f",
+    "v1/processed-eog-sample.schema.json": "483e7a88baf3728d35648745e6f75e8f41d58dfe0a7f7c40bc288ac5b631bb4a",
+    "v1/raw-eog-sample.schema.json": "7d1dbc4a48b6f216365fc79301b917d547b60178ef1c37a0d2039caa9ec07601",
+    "v1/recognition-event.schema.json": "9f2c8e8d98a7223c3d0571ee7b8f2a2c5fd84916735fb2cffbeba5eb6cdfc521",
+    "v1/recording-file.schema.json": "7e4f790bc0f6ed2ae185605d4073aba72596bbc4556bca27df936236bd6854ce",
+    "v1/recording-metadata.schema.json": "cc08feca14baa228aab5c76b88e3bd94786688dd4caac1de98ec310612519817",
+    "v1/sample-batch.schema.json": "1f0f4ff4f1f64ecc6a4e66a767ef6bade2a0ede7c4df09c0c818f8fd0e8e490e",
+    "v1/session-info.schema.json": "1d99048104b7bb3ef5f0f063266e1f24ebff61449774432619f904eb47fb0b7d",
+    "v1/signal-quality-report.schema.json": "2abdc512b33e7f303e272f6041d5dec5a263ef39e53c505691fa52066a92beb9",
+    "fixtures/v1/filter-250hz-notch60.json": "c740f598ecfabd83b1ee1d2942d72870932766fec7448f837cf01cac6229b5bc",
+    "fixtures/v1/filter-250hz.json": "5870d2121fa413a7fbf39275af2cc70aeb994696e3c4150d73ad8db1c5a8a4c2",
+    "fixtures/v1/filter-500hz-notch60.json": "52e4218d325d99cb5ac5f73604ee06a52e8f6c764cf71c51fafe3fe6cc8db393",
+    "fixtures/v1/filter-500hz.json": "3e62bfbb02a051db019cd824c42eef2e08d1ebf5e49f3c32fe10969188076e8f"
+  }
+}

@@ -5,6 +5,8 @@ import { DiagnosticEvent, SILENCE_MS as QUIET_MS } from '../utils/diagnostics';
 import { ChannelMap, LastConnection } from '../utils/storage';
 import {
   BluetoothDeviceLike,
+  LinkStage,
+  LinkTraffic,
   NpgLiteConnection,
   NpgLiteError,
   NpgLiteHandlers,
@@ -31,6 +33,11 @@ export interface DeviceState {
   info: NpgLiteInfo | null;
   batteryPercent: number | null;
   stats: NpgLiteStats | null;
+  traffic: LinkTraffic | null;
+  /** What arrived per second, twice a second for the last minute, oldest first. */
+  flow: FlowPoint[];
+  /** How far this attempt has come. Null before the port or the link is open. */
+  reached: LinkStage | null;
   /** Latest value of every channel, so the wiring can be checked. */
   channels: number[];
   /** Readable data arrived within the last moments. */
@@ -50,6 +57,13 @@ export interface DeviceState {
   hint: string | null;
 }
 
+export interface FlowPoint {
+  at: number;
+  bytesPerSecond: number;
+  packetsPerSecond: number;
+}
+const FLOW_POINTS = 120;
+
 const IDLE: DeviceState = {
   phase: 'idle',
   transport: null,
@@ -57,6 +71,9 @@ const IDLE: DeviceState = {
   info: null,
   batteryPercent: null,
   stats: null,
+  traffic: null,
+  flow: [],
+  reached: null,
   channels: [],
   receiving: false,
   unreadable: false,
@@ -76,6 +93,7 @@ export interface ConnectionAttempt {
   /** USB chip as reported by the browser. It does not identify the board. */
   usbChip: string | null;
   outcome: 'connecting' | 'cancelled' | 'failed' | 'connected without readable data' | 'readable data received';
+  reached: LinkStage | null;
   error: string | null;
   problem: NpgProblem | null;
   /** Text that arrived instead of the expected reply. */
@@ -91,6 +109,7 @@ export interface ConnectionAttempt {
   /** Average over the samples that were used, or null when there were too few. */
   samplesPerSecond: number | null;
   stats: NpgLiteStats | null;
+  traffic: LinkTraffic | null;
   endedAt: number | null;
   endedBy: 'request' | 'interruption' | null;
 }
@@ -104,6 +123,8 @@ export interface DeviceController extends DeviceState {
   history: { reconnections: number; interruptions: number };
   /** Oldest first. */
   events: DiagnosticEvent[];
+  /** Single steps and counts, for finding faults. Oldest first. */
+  trace: DiagnosticEvent[];
   /** Every attempt since the page was opened, oldest first. */
   attempts: () => ConnectionAttempt[];
   connect: (transport: NpgTransport) => Promise<void>;
@@ -122,6 +143,8 @@ const NOTHING_CHOSEN = {
 };
 const VIA = { bluetooth: 'Bluetooth', usb: 'USB' };
 const POLL_MS = 500;
+/** How often the trace sums up what arrived. */
+const TOLD_MS = 5000;
 
 /**
  * Closing the browser's list, or finding it empty, is not a fault. A missing
@@ -150,7 +173,7 @@ const lasted = (ms: number) => {
 const nameOf = (h: Handle) => (h.transport === 'bluetooth' ? h.device.name ?? 'NPG Lite' : 'the chosen USB port');
 
 /** An attempt while it is being recorded. */
-interface Track extends Omit<ConnectionAttempt, 'samplesPerSecond' | 'stats' | 'reply' | 'firstBytes'> {
+interface Track extends Omit<ConnectionAttempt, 'samplesPerSecond' | 'stats' | 'traffic' | 'reply' | 'firstBytes'> {
   connection: NpgLiteConnection | null;
   used: number;
   firstBatch: number;
@@ -168,6 +191,7 @@ function finishTrack({ connection, used, firstBatch, ...t }: Track): ConnectionA
     firstBytes: firstBytes || null,
     samplesPerSecond: span >= MIN_RATE_MS ? Math.round(((used - firstBatch) * 10_000) / span) / 10 : null,
     stats: connection?.stats() ?? null,
+    traffic: connection?.traffic?.() ?? null,
   };
 }
 
@@ -178,6 +202,7 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
   const [proven, setProven] = useState<DeviceController['proven']>({ bluetooth: false, usb: false });
   const [history, setHistory] = useState<DeviceController['history']>({ reconnections: 0, interruptions: 0 });
   const [events, setEvents] = useState<DiagnosticEvent[]>([]);
+  const [trace, setTrace] = useState<DiagnosticEvent[]>([]);
   const connection = useRef<NpgLiteConnection | null>(null);
   const handle = useRef<Handle | null>(null);
   /** Changes with every attempt, so that a late answer to an abandoned one is recognised. */
@@ -198,8 +223,11 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
     if (engine.setChannels(channelMap)) map.current = channelMap;
   }, [engine, channelMap, locked]);
 
-  const log = useCallback((tone: DiagnosticEvent['tone'], text: string) => {
-    setEvents((list) => [...list.slice(-199), { at: Date.now(), tone, text }]);
+  const log = useCallback((tone: DiagnosticEvent['tone'], text: string, part: DiagnosticEvent['part'] = 'Link') => {
+    setEvents((list) => [...list.slice(-199), { at: Date.now(), tone, text, part }]);
+  }, []);
+  const note = useCallback((text: string, part: DiagnosticEvent['part']) => {
+    setTrace((list) => [...list.slice(-399), { at: Date.now(), tone: 'info', text, part }]);
   }, []);
 
   const open = useCallback(
@@ -221,6 +249,7 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
         transport,
         usbChip: h.transport === 'usb' ? usbChip(usbInfo(h.port)) : null,
         outcome: 'connecting',
+        reached: null,
         error: null,
         problem: null,
         receivedText: null,
@@ -261,9 +290,16 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
             });
             report.current?.({ at: new Date().toISOString(), name: c.info.name, transport });
           }
-          push(samples.map((x) => routeSample(x, map.current)));
+          push(samples.map((x) => ({ ...routeSample(x, map.current), inputs: x.channels })));
         },
-        onFault: (text) => current() && log('warn', text),
+        onFault: (text) => current() && log('warn', text, 'Stream'),
+        onTrace(text, reached) {
+          if (!current()) return;
+          note(text, reached === 'open' ? 'Link' : 'Protocol');
+          if (!reached) return;
+          track.reached = reached;
+          setState((s) => (s.phase === 'idle' ? s : { ...s, reached }));
+        },
         onBattery: (percent) => current() && setState((s) => ({ ...s, batteryPercent: percent })),
         onLost(reason) {
           if (!current()) return;
@@ -298,10 +334,10 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
         Object.assign(track, { outcome: 'failed', error, problem, receivedText, endedAt: Date.now() });
         setState({ ...IDLE, transport, name, error, problem });
         log('bad', `Connection failed: ${error}`);
-        if (receivedText) log('info', `The board sent: ${receivedText}`);
+        if (receivedText) log('info', `The board sent: ${receivedText}`, 'Protocol');
       }
     },
-    [engine, log]
+    [engine, log, note]
   );
 
   const connect = useCallback(
@@ -374,6 +410,8 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
     let malformed = 0;
     let malformedAt = 0;
     let receiving: boolean | null = null;
+    let before = { at: since, bytes: 0, packets: 0 };
+    let told = { at: since, bytes: 0, packets: 0, blocks: 0 };
     const id = window.setInterval(() => {
       const stats = connection.current?.stats() ?? null;
       if (!stats) return;
@@ -381,27 +419,40 @@ export function useNpgLite(engine: EogEngine, channelMap: ChannelMap, onConnecte
       const last = lastSample.current;
       const arriving = last !== null && now - last.at < QUIET_MS;
       if (arriving && receiving !== true) {
-        log('ok', receiving === null ? 'The device is sending data.' : 'Data arrives again.');
+        log('ok', receiving === null ? 'The device is sending data.' : 'Data arrives again.', 'Stream');
         setProven((p) => ({ ...p, [connection.current!.info.transport]: true }));
         receiving = true;
       } else if (!arriving && receiving !== false && now - since > QUIET_MS) {
-        log('bad', receiving === null ? 'Connected, but no data has arrived.' : 'The device stopped sending data.');
+        log('bad', receiving === null ? 'Connected, but no data has arrived.' : 'The device stopped sending data.', 'Stream');
         receiving = false;
       }
-      if (stats.lost > lost) log('warn', `${stats.lost - lost} samples were lost on the way.`);
+      if (stats.lost > lost) log('warn', `${stats.lost - lost} samples were lost on the way.`, 'Stream');
       if (stats.malformed > malformed) {
         // Once per spell: a wrong firmware would otherwise fill the log.
-        if (now - malformedAt > QUIET_MS) log('warn', arriving ? 'Some data could not be read.' : 'Data arrives, but it cannot be read. Nothing of it is used.');
+        if (now - malformedAt > QUIET_MS) log('warn', arriving ? 'Some data could not be read.' : 'Data arrives, but it cannot be read. Nothing of it is used.', 'Protocol');
         malformedAt = now;
       }
       const unreadable = !arriving && malformedAt > 0 && now - malformedAt < QUIET_MS;
       ({ lost, malformed } = stats);
-      setState((s) => (s.phase === 'streaming' ? { ...s, stats, channels: last?.sample.channels ?? [], lastSampleAt: last?.at ?? null, receiving: arriving, unreadable, connectedForMs: s.connectedAt === null ? null : now - s.connectedAt } : s));
+      const traffic = connection.current?.traffic?.() ?? null;
+      let point: FlowPoint | null = null;
+      if (traffic) {
+        const { bytes, packets, blocks } = traffic;
+        const perSecond = (n: number) => (n * 1000) / Math.max(1, now - before.at);
+        // The first span reaches back into the setup and would show a rate that never was.
+        if (before.at !== since) point = { at: now, bytesPerSecond: perSecond(bytes - before.bytes), packetsPerSecond: perSecond(packets - before.packets) };
+        before = { at: now, bytes, packets };
+        if (now - told.at >= TOLD_MS) {
+          note(`${((now - told.at) / 1000).toFixed(1)} s: ${bytes - told.bytes} bytes in ${blocks - told.blocks} pieces, ${packets - told.packets} packets.`, 'Stream');
+          told = { at: now, bytes, packets, blocks };
+        }
+      }
+      setState((s) => (s.phase === 'streaming' ? { ...s, traffic, flow: point ? [...s.flow.slice(1 - FLOW_POINTS), point] : s.flow, stats, channels: last?.sample.channels ?? [], lastSampleAt: last?.at ?? null, receiving: arriving, unreadable, connectedForMs: s.connectedAt === null ? null : now - s.connectedAt } : s));
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [log, state.phase]);
+  }, [log, note, state.phase]);
 
   useEffect(() => () => void connection.current?.close().catch(() => undefined), []);
 
-  return { ...state, attempts: useCallback(() => tracks.current.map(finishTrack), []), known, proven, history, events, connect, reconnect, cancel, disconnect, clearEvents: useCallback(() => setEvents([]), []) };
+  return { ...state, attempts: useCallback(() => tracks.current.map(finishTrack), []), known, proven, history, events, trace, connect, reconnect, cancel, disconnect, clearEvents: useCallback(() => (setEvents([]), setTrace([])), []) };
 }

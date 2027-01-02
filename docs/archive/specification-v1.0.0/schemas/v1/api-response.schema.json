@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/api-response.schema.json",
+  "title": "API response",
+  "description": "Answer to a request that worked. Failures use error-response.",
+  "x-owner": "Project lead",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "contractVersion",
+    "requestId",
+    "operation",
+    "ok",
+    "completedAt",
+    "result"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-response"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "contractVersion": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "requestId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "As in the request."
+    },
+    "operation": {
+      "enum": [
+        "contract.describe",
+        "signal.process",
+        "recording.validate",
+        "recognition.classify",
+        "model.describe",
+        "calibration.validate"
+      ]
+    },
+    "ok": {
+      "const": true
+    },
+    "completedAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "result": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "contract.describe"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schemas"
+            ],
+            "properties": {
+              "schemas": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "signal.process"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "sample-batch.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "recording.validate"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "valid",
+              "problems"
+            ],
+            "properties": {
+              "valid": {
+                "type": "boolean",
+                "description": "May be used."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "recognition.classify"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "model-output.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "model.describe"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "model-manifest.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "calibration.validate"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "usable",
+              "problems"
+            ],
+            "properties": {
+              "usable": {
+                "type": "boolean",
+                "description": "May be used with this source."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

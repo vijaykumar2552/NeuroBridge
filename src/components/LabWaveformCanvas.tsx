@@ -1,15 +1,18 @@
+import { timingOf } from '../utils/sampleTimes';
+import { trace } from './visualizer/trace';
 import { useEffect, useRef, useState } from 'react';
 import {
   SignalDatasetSource,
   SignalProcessingResult,
 } from '../utils/eogSignalProcessing';
 
+import { drawGroundWord, useFadingPicture } from './visualizer/canvasKit';
+
 export type LabChartViewMode = 'split' | 'overlay' | 'derivative';
 
 interface LabWaveformCanvasProps {
   result: SignalProcessingResult;
   dataSource: SignalDatasetSource;
-  theme: 'light' | 'dark';
   viewMode: LabChartViewMode;
   startMs: number;
   endMs: number;
@@ -59,7 +62,6 @@ interface CursorReadout {
 export function LabWaveformCanvas({
   result,
   dataSource,
-  theme,
   viewMode,
   startMs,
   endMs,
@@ -74,6 +76,7 @@ export function LabWaveformCanvas({
   height = 420,
 }: LabWaveformCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useFadingPicture(canvasRef, [viewMode, showHorizontal, showVertical, showRaw, showBaseline, showFiltered, height].join('|'));
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [readout, setReadout] = useState<CursorReadout | null>(null);
 
@@ -99,8 +102,13 @@ export function LabWaveformCanvas({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      const isDark = theme === 'dark';
-      ctx.fillStyle = isDark ? '#0B1219' : '#F3F6F8';
+      // The colours of the page, so that every theme and high contrast apply here too.
+      const styles = getComputedStyle(document.documentElement);
+      const token = (name: string, alpha = '') => styles.getPropertyValue(`--nb-${name}`).trim() + alpha;
+      const ink = token('ink');
+      const muted = token('muted');
+      const surface = token('surface');
+      ctx.fillStyle = surface;
       ctx.fillRect(0, 0, width, heightPx);
 
       const { narrow, k, padLeft, padRight } = margins(width, viewMode);
@@ -129,7 +137,7 @@ export function LabWaveformCanvas({
       const drawArtifactBands = (top: number, plotH: number) => {
         if (!showArtifacts || result.artifactSegments.length === 0) return;
         ctx.save();
-        ctx.fillStyle = isDark ? 'rgba(251, 113, 133, 0.14)' : 'rgba(225, 29, 72, 0.09)';
+        ctx.fillStyle = token('bad', '24');
         for (const seg of result.artifactSegments) {
           if (seg.endTimeMs < startMs || seg.startTimeMs > endMs) continue;
           const x0 = Math.max(padLeft, toX(seg.startTimeMs));
@@ -141,6 +149,8 @@ export function LabWaveformCanvas({
         ctx.restore();
       };
 
+      const offScale = new Map<number, { bottom: number; above: boolean; below: boolean }>();
+      const longestStep = 1.5 * (timingOf(times)?.periodMs ?? Infinity);
       const strokeArray = (
         arr: number[],
         color: string,
@@ -163,29 +173,18 @@ export function LabWaveformCanvas({
         ctx.lineCap = 'round';
         ctx.setLineDash(dashed);
 
-        // Downsample smoothly if pixel width is smaller than sample count
-        const visibleCount = idxEnd - idxStart + 1;
-        const step = Math.max(1, Math.floor(visibleCount / Math.max(300, Math.round(plotW * 2))));
-        let started = false;
-        for (let i = idxStart; i <= idxEnd; i += step) {
-          const x = toX(times[i]);
-          const clamped = Math.max(-scale * 1.08, Math.min(scale * 1.08, arr[i]));
-          const y = midY - (clamped / scale) * (plotH / 2);
-          if (!started) {
-            ctx.moveTo(x, y);
-            started = true;
-          } else {
-            ctx.lineTo(x, y);
-          }
-        }
-        // Always include last visible sample
-        if ((idxEnd - idxStart) % step !== 0) {
-          const x = toX(times[idxEnd]);
-          const clamped = Math.max(-scale * 1.08, Math.min(scale * 1.08, arr[idxEnd]));
-          ctx.lineTo(x, midY - (clamped / scale) * (plotH / 2));
-        }
+        // Every sample counts, however many share a pixel. The line ends where samples are missing and at the edge of
+        // the scale, where a note says so.
+        trace(ctx, idxStart, idxEnd + 1, (i) => toX(times[i]), (i) => midY - (arr[i] / scale) * (plotH / 2), (i) => i > 0 && times[i] - times[i - 1] > longestStep);
         ctx.stroke();
         ctx.restore();
+
+        const off = offScale.get(top) ?? { bottom: top + plotH, above: false, below: false };
+        for (let i = idxStart; i <= idxEnd; i++) {
+          off.above ||= arr[i] > scale;
+          off.below ||= arr[i] < -scale;
+        }
+        offScale.set(top, off);
       };
 
       const drawTrackFrame = (
@@ -196,16 +195,17 @@ export function LabWaveformCanvas({
         ticksCount: 3 | 5,
         longTitle: string,
         shortTitle: string,
-        titleColor: string,
+        titleColor: string | null,
         rightHint?: string
       ) => {
         const midY = top + plotH / 2;
-        const gridColor = isDark ? 'rgba(148, 163, 184, 0.13)' : 'rgba(15, 23, 42, 0.07)';
-        const zeroColor = isDark ? 'rgba(148, 163, 184, 0.28)' : 'rgba(15, 23, 42, 0.18)';
-        const labelColor = isDark ? '#94A3B8' : '#475569';
+        const gridColor = token('grid');
+        const zeroColor = token('line-strong', '80');
+        const labelColor = muted;
 
-        ctx.fillStyle = isDark ? 'rgba(15, 23, 33, 0.62)' : 'rgba(255, 255, 255, 0.78)';
+        ctx.fillStyle = token('plot');
         ctx.fillRect(padLeft, top, plotW, plotH);
+        if (dataSource === 'SIMULATED') drawGroundWord(ctx, 'SIMULATED', (name) => styles.getPropertyValue(name).trim(), { left: padLeft, top, w: plotW, h: plotH });
 
         drawArtifactBands(top, plotH);
 
@@ -242,7 +242,7 @@ export function LabWaveformCanvas({
           ctx.stroke();
         }
 
-        ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(15, 23, 42, 0.14)';
+        ctx.strokeStyle = token('line');
         ctx.lineWidth = 1;
         ctx.strokeRect(padLeft, top, plotW, plotH);
 
@@ -250,32 +250,38 @@ export function LabWaveformCanvas({
         ctx.font = `600 ${12 * k}px "Plus Jakarta Sans", system-ui, sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        const titleText = ctx.measureText(longTitle).width + 22 <= plotW ? longTitle : shortTitle;
-        const titleW = ctx.measureText(titleText).width;
-        ctx.fillStyle = isDark ? 'rgba(15, 23, 33, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+        const mark = titleColor ? 18 : 0;
+        const titleText = ctx.measureText(longTitle).width + 22 + mark <= plotW ? longTitle : shortTitle;
+        const titleW = ctx.measureText(titleText).width + mark;
+        ctx.fillStyle = surface;
         ctx.fillRect(padLeft + 6, top + 6, titleW + 10, 18 * k);
-        ctx.fillStyle = titleColor;
-        ctx.fillText(titleText, padLeft + 11, top + 8);
+        if (titleColor) {
+          // The words keep the text colour, the line beside them names the channel.
+          ctx.fillStyle = titleColor;
+          ctx.fillRect(padLeft + 11, top + 7 + 6 * k, 12, 3);
+        }
+        ctx.fillStyle = ink;
+        ctx.fillText(titleText, padLeft + 11 + mark, top + 8);
 
         if (rightHint) {
           ctx.font = `${12 * k}px "IBM Plex Mono", ui-monospace, monospace`;
           ctx.textAlign = 'right';
           ctx.textBaseline = 'top';
           const rhW = ctx.measureText(rightHint).width;
-          ctx.fillStyle = isDark ? 'rgba(15, 23, 33, 0.86)' : 'rgba(255, 255, 255, 0.9)';
+          ctx.fillStyle = surface;
           // Next to the title if both fit, otherwise in the lower corner.
           const hintY = titleW + rhW + 40 <= plotW ? top + 6 : top + plotH - 18 * k - 4;
           ctx.fillRect(padLeft + plotW - rhW - 14, hintY, rhW + 8, 17 * k);
-          ctx.fillStyle = isDark ? '#FCD34D' : '#92400E';
+          ctx.fillStyle = token('warn');
           ctx.fillText(rightHint, padLeft + plotW - 10, hintY + 2);
         }
       };
 
-      const rawColorH = isDark ? 'rgba(148, 163, 184, 0.5)' : 'rgba(100, 116, 139, 0.55)';
-      const rawColorV = isDark ? 'rgba(147, 197, 253, 0.42)' : 'rgba(59, 130, 246, 0.4)';
-      const baseColor = isDark ? '#FBBF24' : '#B45309';
-      const filtColorH = isDark ? '#2DD4BF' : '#0F766E';
-      const filtColorV = isDark ? '#60A5FA' : '#1D4ED8';
+      const rawColorH = token('line-strong', 'b3');
+      const rawColorV = token(viewMode === 'overlay' ? 'channel-v' : 'line-strong', viewMode === 'overlay' ? '80' : 'b3');
+      const baseColor = token('warn');
+      const filtColorH = token('channel-h');
+      const filtColorV = token('channel-v');
       const sourceLabel = dataSource === 'SIMULATED' ? 'SIMULATED' : 'IMPORTED CSV';
 
       if (viewMode === 'split') {
@@ -322,7 +328,7 @@ export function LabWaveformCanvas({
         // Experimental threshold dashed lines on both tracks
         if (showEvents && result.paramsUsed.eventThresholdUv < amplitudeUv) {
           const thresh = result.paramsUsed.eventThresholdUv;
-          const thColor = isDark ? 'rgba(251, 191, 36, 0.35)' : 'rgba(180, 83, 9, 0.32)';
+          const thColor = token('warn', '66');
           [padTop, top2].forEach((trackTop) => {
             const midY = trackTop + trackH / 2;
             ctx.save();
@@ -348,7 +354,7 @@ export function LabWaveformCanvas({
           5,
           `Before / After Overlay (${sourceLabel})`,
           `Overlay (${sourceLabel})`,
-          isDark ? '#E2E8F0' : '#0F172A',
+          null,
           `Exp Thresh ±${result.paramsUsed.eventThresholdUv} μV`
         );
         if (showHorizontal) {
@@ -358,7 +364,7 @@ export function LabWaveformCanvas({
         }
         if (showVertical) {
           if (showRaw) strokeArray(result.rawV, rawColorV, 1.2, padTop, totalPlotH, amplitudeUv, [3, 3]);
-          if (showBaseline) strokeArray(result.baselineV, isDark ? 'rgba(251,191,36,0.65)' : 'rgba(217,119,6,0.65)', 1.2, padTop, totalPlotH, amplitudeUv, [2, 4]);
+          if (showBaseline) strokeArray(result.baselineV, token('warn', 'a6'), 1.2, padTop, totalPlotH, amplitudeUv, [2, 4]);
           if (showFiltered) strokeArray(result.processedV, filtColorV, 2.1, padTop, totalPlotH, amplitudeUv);
         }
       } else {
@@ -381,7 +387,7 @@ export function LabWaveformCanvas({
           5,
           `First Derivative d/dt (μV/s · Filtered · ${sourceLabel})`,
           `d/dt, μV/s (${sourceLabel})`,
-          isDark ? '#E2E8F0' : '#0F172A',
+          null,
           `Exp Slope ±${result.paramsUsed.derivativeThresholdUvPerSec} μV/s`
         );
         if (showHorizontal) {
@@ -396,7 +402,7 @@ export function LabWaveformCanvas({
           const midY = padTop + totalPlotH / 2;
           ctx.save();
           ctx.setLineDash([4, 4]);
-          ctx.strokeStyle = isDark ? 'rgba(251, 191, 36, 0.42)' : 'rgba(180, 83, 9, 0.38)';
+          ctx.strokeStyle = token('warn', '66');
           [sTh, -sTh].forEach((val) => {
             const y = midY - (val / maxD) * (totalPlotH / 2);
             ctx.beginPath();
@@ -406,6 +412,17 @@ export function LabWaveformCanvas({
           });
           ctx.restore();
         }
+      }
+
+      for (const { bottom, above, below } of offScale.values()) {
+        if (!above && !below) continue;
+        ctx.fillStyle = token('warn');
+        ctx.fillRect(padLeft, bottom - 20 * k, 3, 20 * k);
+        ctx.fillStyle = ink;
+        ctx.font = `600 ${12 * k}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`Outside the scale${above ? ' ▲' : ''}${below ? ' ▼' : ''}`, padLeft + 11, bottom - 16 * k);
       }
 
       // Draw experimental detected event flags cleanly above top plot border
@@ -420,9 +437,7 @@ export function LabWaveformCanvas({
           if (ev.peakTimeMs < startMs || ev.peakTimeMs > endMs) continue;
           const x = toX(ev.peakTimeMs);
           const color = ev.overlapsArtifact
-            ? isDark
-              ? '#FB7185'
-              : '#BE123C'
+            ? token('bad')
             : ev.channel === 'H-EOG'
             ? filtColorH
             : filtColorV;
@@ -445,12 +460,12 @@ export function LabWaveformCanvas({
           if (clampedX - badgeW / 2 < lastBadgeEndX + 3) continue;
           lastBadgeEndX = clampedX + badgeW / 2;
 
-          ctx.fillStyle = isDark ? 'rgba(15, 23, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)';
+          ctx.fillStyle = surface;
           ctx.fillRect(clampedX - badgeW / 2, 4, badgeW, 18 * k);
           ctx.strokeStyle = color;
           ctx.lineWidth = 1;
           ctx.strokeRect(clampedX - badgeW / 2, 4, badgeW, 18 * k);
-          ctx.fillStyle = color;
+          ctx.fillStyle = ink;
           ctx.fillText(ev.shortTag, clampedX, 4 + 16.5 * k);
         }
         ctx.restore();
@@ -459,7 +474,7 @@ export function LabWaveformCanvas({
       // X-axis time ticks in seconds
       const stepMs = timeStep(spanMs, plotW, k);
       const firstGrid = Math.ceil(startMs / stepMs) * stepMs;
-      ctx.fillStyle = isDark ? '#94A3B8' : '#475569';
+      ctx.fillStyle = muted;
       ctx.font = `${12 * k}px "IBM Plex Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
@@ -474,7 +489,7 @@ export function LabWaveformCanvas({
       if (hoverRatio !== null) {
         const hx = padLeft + hoverRatio * plotW;
         ctx.beginPath();
-        ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.4)' : 'rgba(15, 23, 42, 0.3)';
+        ctx.strokeStyle = token('ink', '66');
         ctx.lineWidth = 1;
         ctx.moveTo(hx, padTop);
         ctx.lineTo(hx, padTop + totalPlotH);
@@ -487,11 +502,16 @@ export function LabWaveformCanvas({
     render();
     const observer = new ResizeObserver(render);
     observer.observe(canvas);
-    return () => observer.disconnect();
+    // The page applies a new theme after this effect, so the picture follows the page itself.
+    const themes = new MutationObserver(render);
+    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-contrast'] });
+    return () => {
+      observer.disconnect();
+      themes.disconnect();
+    };
   }, [
     result,
     dataSource,
-    theme,
     viewMode,
     startMs,
     endMs,
@@ -550,14 +570,14 @@ export function LabWaveformCanvas({
   };
 
   return (
-    <div className="relative w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="nb-scope w-full" data-source={dataSource === 'SIMULATED' ? 'SIMULATED' : 'RECORDED'}>
       <canvas
         ref={canvasRef}
         role="img"
         aria-label="EOG signal processing comparison waveform canvas"
         data-testid="lab-waveform-canvas"
         style={{ height: `min(${height}px, max(240px, calc(100dvh - 7rem)))`, touchAction: 'pan-y' }}
-        className="block w-full cursor-crosshair"
+        className="nb-scope-picture block w-full cursor-crosshair"
         onPointerDown={readAt}
         onPointerMove={readAt}
         onPointerLeave={(e) => {
@@ -575,11 +595,11 @@ export function LabWaveformCanvas({
           t={readout.timeSec.toFixed(2)}s ·{' '}
           {viewMode === 'derivative' ? (
             <>
-              <span className="text-teal-700 dark:text-teal-400">
+              <span>
                 dH {readout.dH >= 0 ? '+' : ''}
                 {readout.dH.toFixed(0)}
               </span>{' '}
-              <span className="text-blue-700 dark:text-blue-400">
+              <span>
                 dV {readout.dV >= 0 ? '+' : ''}
                 {readout.dV.toFixed(0)}
               </span>{' '}
@@ -587,16 +607,16 @@ export function LabWaveformCanvas({
             </>
           ) : (
             <>
-              <span className="text-slate-500">
+              <span className="text-[var(--nb-muted)]">
                 Raw {readout.rawH.toFixed(0)}/{readout.rawV.toFixed(0)}
               </span>{' '}
               ·{' '}
-              <span className="text-teal-700 dark:text-teal-400">
+              <span>
                 Filt {readout.filtH.toFixed(0)}/{readout.filtV.toFixed(0)}
               </span>{' '}
               μV
               {readout.artifact ? (
-                <span className="ml-1.5 font-semibold text-rose-600 dark:text-rose-400">
+                <span className="ml-1.5 font-semibold text-[var(--nb-bad)]">
                   [ART]
                 </span>
               ) : null}

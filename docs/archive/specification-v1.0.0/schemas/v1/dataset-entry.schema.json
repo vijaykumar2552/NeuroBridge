@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/dataset-entry.schema.json",
+  "title": "Dataset entry",
+  "description": "One recording as part of a dataset, with its rights, origin and group keys.",
+  "x-owner": "Team A (A3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "id",
+    "datasetId",
+    "datasetVersion",
+    "evidenceClass",
+    "participantKey",
+    "sessionKey",
+    "licence",
+    "source",
+    "signal",
+    "transforms",
+    "annotations",
+    "split"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-dataset-entry"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "datasetId": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "datasetVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Version or DOI version."
+    },
+    "evidenceClass": {
+      "$ref": "common.schema.json#/$defs/evidenceClass"
+    },
+    "participantKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*:[A-Za-z0-9._-]+$",
+      "description": "Unique over all datasets, e.g. malta-d1:S3. Group key for splitting."
+    },
+    "sessionKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Unique within the participant."
+    },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spdx",
+        "url",
+        "citation",
+        "useCleared"
+      ],
+      "properties": {
+        "spdx": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "SPDX identifier, or null when no licence was found."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SPDX identifier, or null when no licence was found."
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri",
+              "description": "Where the licence was read."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the licence was read."
+        },
+        "citation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How to cite."
+        },
+        "useCleared": {
+          "type": "boolean",
+          "description": "The project lead has cleared the intended use."
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uri",
+        "retrievedAt",
+        "sha256"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "uri",
+          "description": "Official download page."
+        },
+        "retrievedAt": {
+          "$ref": "common.schema.json#/$defs/utcTime"
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channelOrder",
+        "unit",
+        "sampleRateHz",
+        "sampleCount",
+        "sourceFiltering"
+      ],
+      "properties": {
+        "channelOrder": {
+          "const": [
+            "h",
+            "v"
+          ],
+          "description": "Always horizontal first. Sources with another order are converted."
+        },
+        "unit": {
+          "$ref": "common.schema.json#/$defs/storedUnit"
+        },
+        "sampleRateHz": {
+          "type": "number",
+          "minimum": 60,
+          "maximum": 5000,
+          "description": "Rate of the stored samples."
+        },
+        "sampleCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Samples per channel."
+        },
+        "sourceFiltering": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Filtering done by the publisher. Null when not stated."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Filtering done by the publisher. Null when not stated."
+        }
+      }
+    },
+    "transforms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "One step, in order, e.g. \"swap channels\"."
+      }
+    },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "$ref": "gesture-annotation.schema.json"
+      }
+    },
+    "split": {
+      "enum": [
+        "train",
+        "validation",
+        "test",
+        "unassigned"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "licence": {
+            "properties": {
+              "spdx": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "licence": {
+            "properties": {
+              "useCleared": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "ann-0001",
+  "recordingId": "malta-d1-s3-r1",
+  "startMs": 0,
+  "endMs": 1000,
+  "label": "left",
+  "labelSource": "prompted",
+  "intentional": true,
+  "certain": true,
+  "annotatorCode": null
+}

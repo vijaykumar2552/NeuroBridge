@@ -1,0 +1,75 @@
+{
+  "format": "neurobridge-movement",
+  "version": 1,
+  "decidedAt": "2027-01-01T17:00:00.000Z",
+  "event": {
+    "id": 4,
+    "startMs": 1416,
+    "endMs": 2096,
+    "result": {
+      "gesture": "left",
+      "activatedCommand": true,
+      "requiresConfirmation": false,
+      "confidence": 0.94,
+      "confidenceBreakdown": {
+        "thresholdMargin": 1,
+        "noiseSeparation": 0.8,
+        "channelPurity": 1
+      },
+      "reason": "Detected left with defined confidence 0.94.",
+      "metrics": {
+        "peakH": -163.4,
+        "peakV": 11.1,
+        "baselineH": 0,
+        "baselineV": 0,
+        "diffRmsNoiseUv": 4.2,
+        "crossTalkRatio": 0.07,
+        "peakCountV": 0,
+        "peakGapMs": null
+      },
+      "source": "SIMULATED"
+    },
+    "blinkWidthMs": null,
+    "context": {
+      "streamId": "sim-0001",
+      "sessionId": null,
+      "appVersion": "0.1.0",
+      "sourceKind": "SIMULATED",
+      "unit": "uV",
+      "sampleRateHz": 250,
+      "filters": {
+        "notchEnabled": true,
+        "notchHz": 50,
+        "lowPassHz": 20
+      },
+      "calibrationProfileId": null,
+      "model": null
+    }
+  },
+  "quality": {
+    "tier": "fair",
+    "noise": 8.4,
+    "unrest": 11.2,
+    "mainsIn": 11,
+    "mainsOut": 0.3,
+    "drift": 61.5,
+    "saturation": null,
+    "lossRatio": 0,
+    "flatline": false,
+    "issues": [
+      "The resting level is drifting."
+    ],
+    "atMs": 8200,
+    "unit": "uV"
+  },
+  "lateMs": 0,
+  "decision": {
+    "accepted": true,
+    "command": "right"
+  },
+  "outcome": {
+    "screen": "read",
+    "result": "asked",
+    "afterMs": 12
+  }
+}

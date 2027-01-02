@@ -1,0 +1,27 @@
+{
+  "format": "neurobridge-session",
+  "version": 1,
+  "id": "ses-20270101-b",
+  "evidenceClass": "human_study",
+  "participantCode": "P001",
+  "startedAt": "2027-01-01T09:30:00.000Z",
+  "endedAt": "2027-01-01T09:35:00.000Z",
+  "appVersion": "67548ff",
+  "device": {
+    "board": "NPG Lite",
+    "firmware": "NPG-LITE-6CH",
+    "transport": "bluetooth",
+    "channelCount": 6
+  },
+  "electrodesAttached": true,
+  "approvals": {
+    "consentRef": "consent-P001",
+    "ethicsRef": "ethics-2027-01",
+    "electricalSafetyRef": "maker-letter-1"
+  },
+  "calibrationProfileId": null,
+  "recordingIds": [
+    "rec-1767259800000"
+  ],
+  "notes": "Form of the document only. No such session has taken place."
+}

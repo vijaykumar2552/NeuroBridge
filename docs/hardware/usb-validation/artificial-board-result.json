@@ -1,0 +1,867 @@
+{
+ "kind": "ARTIFICIAL",
+ "port": "artificial board",
+ "startedAt": "2026-12-30T02:22:52.692Z",
+ "reply": "NPG-LITE-6CH",
+ "chordsVersion": "v2.7.2a",
+ "chordsSettings": {
+  "rate": 500,
+  "seconds": 5,
+  "zoom": 1,
+  "channels": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ]
+ },
+ "source": "LIVE",
+ "healthText": "Source\nDevice connected\nData\nArriving from hardware\nSamples\nComplete here\nSignal checked\n6 of 6 inputs\nFindings\nOn CH4, CH5, CH6\nSample rate, nominal\n500 Hz\nSample rate, measured\n500.0 ± 0.1 Hz\nSamples received\n5,441\nSamples missing\n0\nSamples unusable\n0\nPictures drawn\n56 per s\nReceived samples of the 5 s on show, before any filter, in counts. The middle of the converter is 2048.\nInput\tMinimum\tMaximum\tMean\tRMS\tDeviation\tPeak to peak\tAt the limit\n\nCH1\nHorizontal\n\t1648\t2448\t2049\t2068\t282.6\t800.0\t0.0 %\n\nCH2\nVertical\n\t1619\t2477\t2048\t2062\t237.1\t858.0\t0.0 %\n\nCH3\n\t1000\t2000\t1500\t1541\t353.5\t1000\t0.0 %\n\nCH4\n\t1477\t2619\t2048\t2092\t424.5\t1142\t0.0 %\n\nCH5\n\t0.00\t4095\t2047\t2621\t1637\t4095\t41.6 %\n\nCH6\n\t1234\t1234\t1234\t1234\t0.00\t0.00\t0.0 %\nCH4: Mostly 50 Hz mains hum.\nCH5: 42 % of the samples are at the end of the converter.\nCH6: Flat: every sample has the same value.\n\nNo finding does not mean a good signal: the checks cannot tell whether electrodes are attached or sit in the right place.",
+ "device": {
+  "info": {
+   "transport": "usb",
+   "name": "NPG Lite (6 channels, USB)",
+   "channelCount": 6,
+   "channelsReported": true,
+   "usb": {
+    "vendorId": 12346,
+    "productId": 4097
+   }
+  },
+  "stats": {
+   "received": 43826,
+   "lost": 0,
+   "malformed": 0
+  },
+  "attempt": {
+   "startedAt": 1798597378099,
+   "transport": "usb",
+   "usbChip": "303A:1001",
+   "outcome": "readable data received",
+   "error": null,
+   "problem": null,
+   "receivedText": null,
+   "deviceName": "NPG Lite (6 channels, USB)",
+   "channelCount": 6,
+   "connectedAt": 1798597378108,
+   "firstSampleAt": 1798597381464,
+   "lastSampleAt": 1798597469185,
+   "endedAt": null,
+   "endedBy": null,
+   "reply": "NPG-LITE-6CH",
+   "firstBytes": "C7 7C 01 08 00 08 00 05 DC 08 00 08 00 04 D2 01 C7 7C 02 08 33 08 38 05 E2 09 61 08 41 04 D2 01 C7 7C 03 08 66 08 6E 05 E9 0A 3B 08 83 04 D2 01 C7 7C 04 08 97 08 9F 05 EF 0A 3B 08 C4 04 D2 01",
+   "samplesPerSecond": 500,
+   "stats": {
+    "received": 43868,
+    "lost": 0,
+    "malformed": 0
+   }
+  },
+  "events": [
+   "The browser’s USB list was opened.",
+   "A USB port was chosen. Its chip: 303A:1001.",
+   "Connecting to the chosen USB port by USB.",
+   "Connected to NPG Lite (6 channels, USB). Start command sent.",
+   "Connected, but no data has arrived.",
+   "Data arrives again."
+  ]
+ },
+ "reference": {
+  "frames": 43868,
+  "bytes": 701888,
+  "seconds": 87.7,
+  "junkBefore": 0,
+  "junkLater": 0,
+  "counterBreaks": 0,
+  "lost": 0,
+  "rate": {
+   "hz": 500.0003534330361,
+   "errorHz": 0.00030960110774324033,
+   "seconds": 87.7213526
+  },
+  "channels": [
+   {
+    "min": 1648,
+    "max": 2448,
+    "mean": 2048.1203,
+    "rms": 2067.5576,
+    "deviation": 282.8385,
+    "peakToPeak": 800,
+    "atBottom": 0,
+    "atTop": 0,
+    "longestSameValue": 2,
+    "differentValues": 445
+   },
+   {
+    "min": 1619,
+    "max": 2477,
+    "mean": 2048.176,
+    "rms": 2061.8587,
+    "deviation": 237.1423,
+    "peakToPeak": 858,
+    "atBottom": 0,
+    "atTop": 0,
+    "longestSameValue": 1,
+    "differentValues": 99
+   },
+   {
+    "min": 1000,
+    "max": 2000,
+    "mean": 1500.9923,
+    "rms": 1542.0575,
+    "deviation": 353.5015,
+    "peakToPeak": 1000,
+    "atBottom": 0,
+    "atTop": 0,
+    "longestSameValue": 7,
+    "differentValues": 239
+   },
+   {
+    "min": 1477,
+    "max": 2619,
+    "mean": 2048.0211,
+    "rms": 2091.566,
+    "deviation": 424.568,
+    "peakToPeak": 1142,
+    "atBottom": 0,
+    "atTop": 0,
+    "longestSameValue": 2,
+    "differentValues": 5
+   },
+   {
+    "min": 0,
+    "max": 4095,
+    "mean": 2052.0263,
+    "rms": 2624.9553,
+    "deviation": 1636.9417,
+    "peakToPeak": 4095,
+    "atBottom": 0.2074,
+    "atTop": 0.2086,
+    "longestSameValue": 52,
+    "differentValues": 75
+   },
+   {
+    "min": 1234,
+    "max": 1234,
+    "mean": 1234,
+    "rms": 1234,
+    "deviation": 0,
+    "peakToPeak": 0,
+    "atBottom": 0,
+    "atTop": 0,
+    "longestSameValue": 43868,
+    "differentValues": 1
+   }
+  ],
+  "hum50": [
+   0.06,
+   0.04,
+   0,
+   600.43,
+   1.95,
+   0
+  ],
+  "steadiness": {
+   "blocks": 5673,
+   "longestGapMs": 23.3,
+   "meanBytes": 123.7
+  }
+ },
+ "neurobridge": {
+  "missing": 0,
+  "rejected": 0,
+  "invalid": 0,
+  "rate": {
+   "hz": 500,
+   "from": "nominal"
+  },
+  "measured": {
+   "hz": 499.9933547866706,
+   "errorHz": 0.015630044915219382,
+   "spanMs": 29996
+  },
+  "channels": 6
+ },
+ "checks": {
+  "NeuroBridge: place in the stream found": {
+   "ok": true,
+   "detail": {
+    "framesBeforeFirstSample": 0
+   }
+  },
+  "NeuroBridge: every received value equals the bytes": {
+   "ok": true,
+   "detail": {
+    "compared": 291102,
+    "wrong": 0
+   }
+  },
+  "NeuroBridge: every time stamp follows the counter": {
+   "ok": true,
+   "detail": {
+    "compared": 5628,
+    "wrong": 0
+   }
+  },
+  "Chords: every recorded value times 2048 equals the bytes": {
+   "ok": true,
+   "detail": {
+    "rows": 3713,
+    "compared": 22278,
+    "wrong": 0
+   }
+  },
+  "Chords: no sample left out while recording": {
+   "ok": true,
+   "detail": {
+    "rows": 3713
+   }
+  },
+  "Same filters (0.1 Hz and 10 Hz): NeuroBridge equals the reference": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "largest": 0,
+     "peakToPeak": 551.4
+    },
+    {
+     "ch": 2,
+     "largest": 0,
+     "peakToPeak": 621.6
+    },
+    {
+     "ch": 3,
+     "largest": 0,
+     "peakToPeak": 999.8
+    },
+    {
+     "ch": 4,
+     "largest": 0,
+     "peakToPeak": 45
+    },
+    {
+     "ch": 5,
+     "largest": 0,
+     "peakToPeak": 4274.7
+    },
+    {
+     "ch": 6,
+     "largest": 0,
+     "peakToPeak": 0
+    }
+   ]
+  },
+  "Same filters: Chords equals the reference": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "largest": 0.0033
+    },
+    {
+     "ch": 2,
+     "largest": 0.0034
+    },
+    {
+     "ch": 3,
+     "largest": 0.0025
+    },
+    {
+     "ch": 4,
+     "largest": 0.0034
+    },
+    {
+     "ch": 5,
+     "largest": 0.0031
+    },
+    {
+     "ch": 6,
+     "largest": 0.0021
+    }
+   ]
+  },
+  "Same filters: both programs agree": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "samples": 4180,
+     "largest": 0.0033,
+     "rms": 0.0011,
+     "correlation": 1,
+     "sizeRatio": 1
+    },
+    {
+     "ch": 2,
+     "samples": 4180,
+     "largest": 0.0034,
+     "rms": 0.0011,
+     "correlation": 1,
+     "sizeRatio": 1
+    },
+    {
+     "ch": 3,
+     "samples": 4180,
+     "largest": 0.0025,
+     "rms": 0.0008,
+     "correlation": 1,
+     "sizeRatio": 1
+    },
+    {
+     "ch": 4,
+     "samples": 4180,
+     "largest": 0.0034,
+     "rms": 0.0011,
+     "correlation": 1,
+     "sizeRatio": 1.000001
+    },
+    {
+     "ch": 5,
+     "samples": 4180,
+     "largest": 0.0031,
+     "rms": 0.0011,
+     "correlation": 1,
+     "sizeRatio": 1
+    },
+    {
+     "ch": 6,
+     "samples": 4180,
+     "largest": 0.0021,
+     "rms": 0.0006,
+     "correlation": null,
+     "sizeRatio": 0
+    }
+   ]
+  },
+  "NeuroBridge draws every point where its sample is": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "points": 501,
+     "awayPx": 0,
+     "sidewaysPx": 0
+    },
+    {
+     "ch": 2,
+     "points": 501,
+     "awayPx": 0,
+     "sidewaysPx": 0
+    },
+    {
+     "ch": 3,
+     "points": 501,
+     "awayPx": 0,
+     "sidewaysPx": 0
+    },
+    {
+     "ch": 4,
+     "points": 501,
+     "awayPx": 0,
+     "sidewaysPx": 0
+    },
+    {
+     "ch": 5,
+     "points": 501,
+     "awayPx": 0,
+     "sidewaysPx": 0
+    },
+    {
+     "ch": 6,
+     "points": 501,
+     "awayPx": 0,
+     "sidewaysPx": 0
+    }
+   ]
+  },
+  "FFT: NeuroBridge equals the definition of the transform": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "relative": 5.3e-16
+    },
+    {
+     "ch": 2,
+     "relative": 6.4e-16
+    },
+    {
+     "ch": 3,
+     "relative": 4.7e-16
+    },
+    {
+     "ch": 4,
+     "relative": 7.5e-16
+    },
+    {
+     "ch": 5,
+     "relative": 3.2e-16
+    },
+    {
+     "ch": 6,
+     "relative": 0
+    }
+   ]
+  },
+  "FFT: Chords is understood (plain transform, no window)": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "largest": 0,
+     "of": 399.53
+    },
+    {
+     "ch": 2,
+     "largest": 0,
+     "of": 271.57
+    },
+    {
+     "ch": 3,
+     "largest": 0,
+     "of": 498.07
+    },
+    {
+     "ch": 4,
+     "largest": 0,
+     "of": 283.42
+    },
+    {
+     "ch": 5,
+     "largest": 0.0002,
+     "of": 2269.53
+    },
+    {
+     "ch": 6,
+     "largest": 0,
+     "of": 0
+    }
+   ]
+  },
+  "FFT: both have the same strongest line, within one line": {
+   "ok": true,
+   "detail": [
+    {
+     "ch": 1,
+     "ours": 10.254,
+     "theirs": 10.254,
+     "amplitude": {
+      "ours": 399.53,
+      "theirs": 399.53
+     }
+    },
+    {
+     "ch": 2,
+     "ours": 4.883,
+     "theirs": 4.883,
+     "amplitude": {
+      "ours": 289.01,
+      "theirs": 271.57
+     }
+    },
+    {
+     "ch": 3,
+     "ours": 0.977,
+     "theirs": 0.977,
+     "amplitude": {
+      "ours": 499.53,
+      "theirs": 498.07
+     }
+    },
+    {
+     "ch": 4,
+     "ours": 49.805,
+     "theirs": 49.805,
+     "amplitude": {
+      "ours": 337.82,
+      "theirs": 283.42
+     }
+    },
+    {
+     "ch": 5,
+     "ours": 1.953,
+     "theirs": 1.953,
+     "amplitude": {
+      "ours": 2292.93,
+      "theirs": 2269.53
+     }
+    },
+    {
+     "ch": 6,
+     "ours": 0.488,
+     "theirs": 10.742,
+     "amplitude": {
+      "ours": 0,
+      "theirs": 0
+     }
+    }
+   ]
+  }
+ },
+ "chordsDrawing": [
+  {
+   "ch": 1,
+   "points": 2475,
+   "recordedToo": 2475
+  },
+  {
+   "ch": 2,
+   "points": 2475,
+   "recordedToo": 2475
+  },
+  {
+   "ch": 3,
+   "points": 2475,
+   "recordedToo": 2475
+  },
+  {
+   "ch": 4,
+   "points": 2475,
+   "recordedToo": 2475
+  },
+  {
+   "ch": 5,
+   "points": 2475,
+   "recordedToo": 2475
+  },
+  {
+   "ch": 6,
+   "points": 2475,
+   "recordedToo": 2475
+  }
+ ],
+ "notch": [
+  {
+   "ch": 1,
+   "largest": 2.031,
+   "rms": 1.436,
+   "sizeRatio": 0.99984
+  },
+  {
+   "ch": 2,
+   "largest": 1.592,
+   "rms": 0.828,
+   "sizeRatio": 0.99995
+  },
+  {
+   "ch": 3,
+   "largest": 0.345,
+   "rms": 0.243,
+   "sizeRatio": 1
+  },
+  {
+   "ch": 4,
+   "largest": 0.007,
+   "rms": 0.005,
+   "sizeRatio": 0.02422
+  },
+  {
+   "ch": 5,
+   "largest": 3.672,
+   "rms": 2.335,
+   "sizeRatio": 1
+  },
+  {
+   "ch": 6,
+   "largest": 0,
+   "rms": 0,
+   "sizeRatio": 0
+  }
+ ],
+ "spectrum": [
+  {
+   "ch": 1,
+   "size": 1024,
+   "segments": 4,
+   "rate": 500,
+   "oursAgainstDefinition": 5.341633916823336e-16,
+   "theirsAgainstDefinitionCounts": 0,
+   "theirTopCounts": 399.53,
+   "strongestHz": {
+    "ours": 10.254,
+    "theirs": 10.254
+   },
+   "amplitudeCounts": {
+    "ours": 399.53,
+    "theirs": 399.53
+   },
+   "shares": [
+    {
+     "band": "delta",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "theta",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "alpha",
+     "ours": 100,
+     "theirs": 100
+    },
+    {
+     "band": "beta",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "gamma",
+     "ours": 0,
+     "theirs": 0
+    }
+   ],
+   "peakText": "Highest peak: 10.25 Hz ± 0.24 Hz, amplitude 399.5 counts"
+  },
+  {
+   "ch": 2,
+   "size": 1024,
+   "segments": 4,
+   "rate": 500,
+   "oursAgainstDefinition": 6.380128378835275e-16,
+   "theirsAgainstDefinitionCounts": 0,
+   "theirTopCounts": 271.57,
+   "strongestHz": {
+    "ours": 4.883,
+    "theirs": 4.883
+   },
+   "amplitudeCounts": {
+    "ours": 289.01,
+    "theirs": 271.57
+   },
+   "shares": [
+    {
+     "band": "delta",
+     "ours": 0,
+     "theirs": 1.6
+    },
+    {
+     "band": "theta",
+     "ours": 80.5,
+     "theirs": 78
+    },
+    {
+     "band": "alpha",
+     "ours": 0,
+     "theirs": 0.5
+    },
+    {
+     "band": "beta",
+     "ours": 19.4,
+     "theirs": 19.8
+    },
+    {
+     "band": "gamma",
+     "ours": 0,
+     "theirs": 0.1
+    }
+   ],
+   "peakText": "Highest peak: 4.88 Hz ± 0.24 Hz, amplitude 289.0 counts"
+  },
+  {
+   "ch": 3,
+   "size": 1024,
+   "segments": 4,
+   "rate": 500,
+   "oursAgainstDefinition": 4.698412900479855e-16,
+   "theirsAgainstDefinitionCounts": 0,
+   "theirTopCounts": 498.07,
+   "strongestHz": {
+    "ours": 0.977,
+    "theirs": 0.977
+   },
+   "amplitudeCounts": {
+    "ours": 499.53,
+    "theirs": 498.07
+   },
+   "shares": [
+    {
+     "band": "delta",
+     "ours": 100,
+     "theirs": 100
+    },
+    {
+     "band": "theta",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "alpha",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "beta",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "gamma",
+     "ours": 0,
+     "theirs": 0
+    }
+   ],
+   "peakText": "No single frequency stands out in this range.\nThe strongest part of the signal is slower than 2.0 Hz."
+  },
+  {
+   "ch": 4,
+   "size": 1024,
+   "segments": 4,
+   "rate": 500,
+   "oursAgainstDefinition": 7.471371855583119e-16,
+   "theirsAgainstDefinitionCounts": 0,
+   "theirTopCounts": 283.42,
+   "strongestHz": {
+    "ours": 49.805,
+    "theirs": 49.805
+   },
+   "amplitudeCounts": {
+    "ours": 337.82,
+    "theirs": 283.42
+   },
+   "shares": [
+    {
+     "band": "delta",
+     "ours": 94.1,
+     "theirs": 0.7
+    },
+    {
+     "band": "theta",
+     "ours": 0,
+     "theirs": 0.9
+    },
+    {
+     "band": "alpha",
+     "ours": 0,
+     "theirs": 1.3
+    },
+    {
+     "band": "beta",
+     "ours": 0,
+     "theirs": 10.3
+    },
+    {
+     "band": "gamma",
+     "ours": 5.9,
+     "theirs": 86.7
+    }
+   ],
+   "peakText": "Highest peak: 49.80 Hz ± 0.24 Hz, amplitude 337.8 counts"
+  },
+  {
+   "ch": 5,
+   "size": 1024,
+   "segments": 4,
+   "rate": 500,
+   "oursAgainstDefinition": 3.2435572404875414e-16,
+   "theirsAgainstDefinitionCounts": 0.0002,
+   "theirTopCounts": 2269.53,
+   "strongestHz": {
+    "ours": 1.953,
+    "theirs": 1.953
+   },
+   "amplitudeCounts": {
+    "ours": 2292.93,
+    "theirs": 2269.53
+   },
+   "shares": [
+    {
+     "band": "delta",
+     "ours": 99.1,
+     "theirs": 98.9
+    },
+    {
+     "band": "theta",
+     "ours": 0.8,
+     "theirs": 0.9
+    },
+    {
+     "band": "alpha",
+     "ours": 0.1,
+     "theirs": 0.1
+    },
+    {
+     "band": "beta",
+     "ours": 0,
+     "theirs": 0
+    },
+    {
+     "band": "gamma",
+     "ours": 0,
+     "theirs": 0
+    }
+   ],
+   "peakText": "Highest peak: 1.95 Hz ± 0.24 Hz, amplitude 2293 counts"
+  },
+  {
+   "ch": 6,
+   "size": 1024,
+   "segments": 4,
+   "rate": 500,
+   "oursAgainstDefinition": 0,
+   "theirsAgainstDefinitionCounts": 0,
+   "theirTopCounts": 0,
+   "strongestHz": {
+    "ours": 0.488,
+    "theirs": 10.742
+   },
+   "amplitudeCounts": {
+    "ours": 0,
+    "theirs": 0
+   },
+   "shares": [
+    {
+     "band": "delta",
+     "ours": 0,
+     "theirs": 6.1
+    },
+    {
+     "band": "theta",
+     "ours": 0,
+     "theirs": 24.8
+    },
+    {
+     "band": "alpha",
+     "ours": 0,
+     "theirs": 42.1
+    },
+    {
+     "band": "beta",
+     "ours": 0,
+     "theirs": 21.6
+    },
+    {
+     "band": "gamma",
+     "ours": 0,
+     "theirs": 5.3
+    }
+   ],
+   "peakText": "No single frequency stands out in this range."
+  }
+ ],
+ "commands": [
+  "Chords: OPEN",
+  "NeuroBridge: OPEN",
+  "NeuroBridge: STOP",
+  "NeuroBridge: WHORU",
+  "NeuroBridge: START",
+  "Chords: WHORU",
+  "Chords: START"
+ ],
+ "boardLog": [
+  "SENT STOP 3056.1",
+  "SENT WHORU 4266.2",
+  "SENT START 9014.5"
+ ],
+ "errors": {
+  "neurobridge": [],
+  "chords": [
+   "Failed to load resource: the server responded with a status of 404 ()"
+  ]
+ },
+ "different": []
+}

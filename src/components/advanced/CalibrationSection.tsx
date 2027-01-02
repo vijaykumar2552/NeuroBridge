@@ -118,7 +118,7 @@ export function CalibrationSection({
                 <div className="min-w-0 flex-1 basis-52">
                   <p className="text-sm font-semibold break-words">
                     {p.name}
-                    {isActive(p) && <span style={{ color: 'var(--nb-accent-ink)' }}> (in use)</span>}
+                    {isActive(p) && <span style={{ color: 'var(--nb-ok)' }}> (in use)</span>}
                   </p>
                   <p className="nb-muted text-xs leading-relaxed">
                     {FROM[p.source]} · {problemOf(p) ? `Cannot be used. ${problemOf(p)}` : TIER[p.qualityReport.overallTier] ?? 'Unknown result'} · {dateTime(p.createdAt)}

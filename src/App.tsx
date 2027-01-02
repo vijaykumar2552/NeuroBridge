@@ -4,26 +4,36 @@
  */
 
 import { applyAppearance, resolveTheme } from './utils/appearance';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, Menu, Square } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Circle, Menu, Moon, Settings, Square, Star, Sun } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
+import { DeviceChip } from './components/DeviceChip';
+import { EffectsContext, useAllowedEffects } from './components/effects';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpModeView } from './components/HelpModeView';
+import { MotionRoot } from './components/Motion';
+import { Notifications } from './components/Notifications';
+import { PhraseBoard } from './components/PhraseBoard';
 import { ReadModeView } from './components/ReadModeView';
 import { RecordingGuard } from './components/RecordingGuard';
-import { NAV_GROUPS, Sidebar, TabBar } from './components/Sidebar';
+import { Finder } from './components/Finder';
+import { Sidebar, TabBar } from './components/Sidebar';
 import { SignalBar } from './components/SignalBar';
 import { WriteModeView } from './components/WriteModeView';
 import { Toaster, toast } from './components/Toaster';
-import { Notice, ScreenSkeleton } from './components/ui';
+import { ScreenSkeleton } from './components/ScreenSkeleton';
+import { screen } from './components/screen';
+import { Notice, useMedia, ViewContext } from './components/ui';
+import { fadeColours, rememberIcon, useLitCards } from './motion';
+import { EMPTY_NAV, NAV_GROUPS, NavState, Place, RecognitionTab, iconOf, placeNow, placeOf, readNavState, toggled, visited } from './navigation';
 import { ReadingDocument, SAMPLE_DOCUMENTS } from './data/documents';
 import { useNpgLite } from './device/useNpgLite';
 import { resolveActiveCalibration } from './engine/calibration';
-import { EogEngine } from './engine/engine';
+import { EogEngine, MAX_RECORDING_MS } from './engine/engine';
 import { EngineProvider, useConfigurationLocked, useEngine, useEngineSnapshot, useGestureCommands } from './engine/react';
 import { SignalRecording } from './engine/recording';
 import { useSpeech } from './hooks/useSpeech';
-import { AdvancedSection } from './components/advanced/sections';
+import { AdvancedPage } from './components/advanced/sections';
 import { useDiagnostics } from './hooks/useDiagnostics';
 import { useRecordings } from './hooks/useRecordings';
 import { MAX_RECORDINGS, DraftController, LogSession, VIEW_TITLE, ViewId } from './types';
@@ -57,6 +67,12 @@ import {
   loadSavedMessages,
   loadSessions,
   loadSettings,
+  ReadTab,
+  loadReadTab,
+  loadNavigation,
+  saveNavigation,
+  loadSidebarCollapsed,
+  saveReadTab,
   onStorageProblem,
   resetAllLocalData,
   saveCalibration,
@@ -70,18 +86,44 @@ import {
   saveSavedMessages,
   saveSessions,
   saveSettings,
+  saveSidebarCollapsed,
 } from './utils/storage';
 
 // Setup and research screens load when first opened. The communication screens are always ready.
-const SignalMonitorView = lazy(() => import('./components/SignalMonitorView').then((m) => ({ default: m.SignalMonitorView })));
-const SignalLabView = lazy(() => import('./components/SignalLabView').then((m) => ({ default: m.SignalLabView })));
-const CalibrationView = lazy(() => import('./components/CalibrationView').then((m) => ({ default: m.CalibrationView })));
-const DeviceView = lazy(() => import('./components/DeviceView').then((m) => ({ default: m.DeviceView })));
-const SessionHistoryView = lazy(() => import('./components/SessionHistoryView').then((m) => ({ default: m.SessionHistoryView })));
-const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
-const AdvancedView = lazy(() => import('./components/advanced/AdvancedView').then((m) => ({ default: m.AdvancedView })));
-
-
+const SignalMonitorView = screen(() => import('./components/SignalMonitorView').then((m) => m.SignalMonitorView));
+const ControlCentreView = screen(() => import('./components/ControlCentreView').then((m) => m.ControlCentreView));
+const PhraseLibraryView = screen(() => import('./components/PhraseLibraryView').then((m) => m.PhraseLibraryView));
+const RecordingsView = screen(() => import('./components/RecordingsView').then((m) => m.RecordingsView));
+const RecognitionView = screen(() => import('./components/RecognitionView').then((m) => m.RecognitionView));
+const SessionAnalyticsView = screen(() => import('./components/SessionAnalyticsView').then((m) => m.SessionAnalyticsView));
+const SignalLabView = screen(() => import('./components/SignalLabView').then((m) => m.SignalLabView));
+const SignalVisualizerView = screen(() => import('./components/SignalVisualizerView').then((m) => m.SignalVisualizerView));
+const FftView = screen(() => import('./components/FftView').then((m) => m.FftView));
+const CalibrationView = screen(() => import('./components/CalibrationView').then((m) => m.CalibrationView));
+const HardwareView = screen(() => import('./components/hardware/HardwareView').then((m) => m.HardwareView));
+const DeviceView = screen(() => import('./components/DeviceView').then((m) => m.DeviceView));
+const SessionHistoryView = screen(() => import('./components/SessionHistoryView').then((m) => m.SessionHistoryView));
+const SettingsView = screen(() => import('./components/SettingsView').then((m) => m.SettingsView));
+const AdvancedView = screen(() => import('./components/advanced/AdvancedView').then((m) => m.AdvancedView));
+/** Fetched one after another while the browser has nothing to do, so that screens open at once. */
+const LATER = [PhraseLibraryView, SettingsView, DeviceView, RecordingsView, ControlCentreView, SignalMonitorView, SignalVisualizerView, FftView, CalibrationView, SessionHistoryView, SessionAnalyticsView, RecognitionView, HardwareView, SignalLabView, AdvancedView];
+function useScreensInAdvance() {
+  useEffect(() => {
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    let stopped = false;
+    // Safari does not know this function.
+    const idle = window.requestIdleCallback as typeof window.requestIdleCallback | undefined;
+    const whenIdle = (run: () => void) => (idle ? idle(run) : window.setTimeout(run, 200));
+    // One that cannot be fetched is asked for again when its screen is opened, and only then is it an error.
+    const next = (i: number) => !stopped && i < LATER.length && whenIdle(() => void LATER[i].fetch().then(() => next(i + 1), () => undefined));
+    const id = window.setTimeout(() => next(0), 2000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(id);
+    };
+  }, []);
+}
+const loadNav = () => readNavState(loadNavigation());
 
 const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
@@ -99,7 +141,7 @@ const recordingEntry = (r: SignalRecording) => ({
   title: r.name,
   summary: `${r.frames.length.toLocaleString()} samples at ${r.sampleRateHz} Hz, ${r.markers.length} markers.`,
   durationMs: r.frames[r.frames.length - 1].timeMs,
-  detail: 'This entry does not contain the samples. Download them under Device to have a copy of your own.',
+  detail: 'This entry does not contain the samples. Download them under Recordings to have a copy of your own.',
 });
 
 /** State that is written to local storage whenever it changes. */
@@ -128,14 +170,8 @@ function useDraft(): DraftController & { reset: () => void } {
 
 /** The theme in effect. With `system` it changes together with the computer. */
 function useResolvedTheme(choice: AppSettings['theme']): 'light' | 'dark' {
-  const [, refresh] = useState(0);
-  useEffect(() => {
-    const light = window.matchMedia('(prefers-color-scheme: light)');
-    const onChange = () => refresh((n) => n + 1);
-    light.addEventListener('change', onChange);
-    return () => light.removeEventListener('change', onChange);
-  }, []);
-  return resolveTheme(choice);
+  const light = useMedia('(prefers-color-scheme: light)');
+  return choice === 'system' ? (light ? 'light' : 'dark') : choice;
 }
 
 export default function App() {
@@ -153,6 +189,7 @@ function Shell() {
 
   const [activeView, setActiveView] = useState<ViewId>('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [finding, setFinding] = useState(false);
   /** Names of what is not stored, separated by commas. Empty when everything is. */
   const [unsaved, setUnsaved] = useState('');
   const storageFailed = unsaved !== '';
@@ -167,7 +204,11 @@ function Shell() {
   const [learned, setLearned] = useStored<LearnedWords>(loadLearnedWords, saveLearnedWords);
   const [channelMap, setChannelMap] = useStored<ChannelMap>(loadChannelMap, saveChannelMap);
   const [lastConnection, setLastConnection] = useStored<LastConnection | null>(loadLastConnection, saveLastConnection);
-  const [advancedSection, setAdvancedSection] = useState<AdvancedSection>('connection');
+  const [sidebarCollapsed, setSidebarCollapsed] = useStored<boolean>(loadSidebarCollapsed, saveSidebarCollapsed);
+  const [readTab, setReadTab] = useStored<ReadTab>(loadReadTab, saveReadTab);
+  const [advancedSection, setAdvancedSection] = useState<AdvancedPage>('overview');
+  const [recognitionTab, setRecognitionTab] = useState<RecognitionTab>('overview');
+  const [nav, setNav] = useStored<NavState>(loadNav, saveNavigation);
   const draft = useDraft();
 
   const [documents, setDocuments] = useState<ReadingDocument[]>(SAMPLE_DOCUMENTS);
@@ -183,13 +224,14 @@ function Shell() {
   const device = useNpgLite(engine, channelMap, setLastConnection);
   const diagnostics = useDiagnostics(engine);
   const theme = useResolvedTheme(settings.theme);
+  useScreensInAdvance();
 
   useEffect(() => {
     onStorageProblem((_, records) => setUnsaved(records.join(', ')));
     return () => onStorageProblem(null);
   }, []);
 
-  useEffect(() => applyAppearance(settings), [settings, theme]);
+  useEffect(() => applyAppearance(settings, theme), [settings, theme]);
 
   // `locked`: what the engine refused during a recording, it is asked again afterwards.
   const locked = useConfigurationLocked();
@@ -202,25 +244,48 @@ function Shell() {
 
   // Each screen is a step in the browser history, so the Back button of a phone returns
   // to the previous screen instead of closing NeuroBridge. The address does not change.
+  // The place on a screen is kept here too. Left to the browser, it is put back late and
+  // gliding, also after a reload, so the page would move under a finger that is about to press.
   const shown = useRef<ViewId>('dashboard');
-  const show = useCallback((view: ViewId) => {
+  const step = useRef(0);
+  const places = useRef(new Map<number, number>());
+  const backTo = useRef(0);
+  const show = useCallback((view: ViewId, to: number) => {
+    places.current.set(step.current, window.scrollY);
+    step.current = to;
+    backTo.current = places.current.get(to) ?? 0;
     shown.current = view;
     setActiveView(view);
     setMenuOpen(false);
+    setFinding(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
+  // With the new screen in the page, and before it is painted.
+  useLayoutEffect(() => {
+    if (backTo.current) window.scrollTo({ top: backTo.current, behavior: 'instant' });
+  }, [activeView]);
   const navigate = useCallback(
     (view: ViewId) => {
-      if (view !== shown.current) window.history.pushState({ view }, '');
-      show(view);
+      if (view !== shown.current) {
+        rememberIcon(view);
+        const next = step.current + 1;
+        // A new step replaces everything that Forward could reach.
+        for (const n of places.current.keys()) if (n >= next) places.current.delete(n);
+        window.history.pushState({ view, step: next }, '');
+        show(view, next);
+      } else show(view, step.current);
     },
     [show]
   );
   useEffect(() => {
-    window.history.replaceState({ view: 'dashboard' }, '');
+    window.history.scrollRestoration = 'manual';
+    // After a reload the count goes on from the step it was at, so older steps keep their numbers.
+    const at = (state: unknown) => Number((state as { step?: unknown } | null)?.step) || 0;
+    step.current = at(window.history.state);
+    window.history.replaceState({ view: 'dashboard', step: step.current }, '');
     const onBack = (e: PopStateEvent) => {
       const view = (e.state as { view?: unknown } | null)?.view;
-      show(typeof view === 'string' && Object.hasOwn(VIEW_TITLE, view) ? (view as ViewId) : 'dashboard');
+      show(typeof view === 'string' && Object.hasOwn(VIEW_TITLE, view) ? (view as ViewId) : 'dashboard', at(e.state));
     };
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
@@ -235,8 +300,28 @@ function Shell() {
     document.title = `${VIEW_TITLE[activeView]} · NeuroBridge`;
   }, [activeView]);
 
+  const here = placeNow({ view: activeView, section: advancedSection, read: readTab, tab: recognitionTab });
+  useEffect(() => setNav((n) => visited(n, here.key)), [here.key, setNav]);
+  /** Opens a screen, and the part of it that was asked for. */
+  const openPlace = useCallback(
+    (to: Place) => {
+      if (to.view === 'advanced') setAdvancedSection(to.section ?? 'overview');
+      if (to.read) setReadTab(to.read);
+      // Read opens the way it was left. Asked for once more, it shows the texts.
+      else if (to.view === 'read' && shown.current === 'read') setReadTab('texts');
+      if (to.view === 'recognition') setRecognitionTab(to.tab ?? 'overview');
+      navigate(to.view);
+    },
+    [navigate, setReadTab]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        setFinding(true);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
@@ -273,28 +358,38 @@ function Shell() {
     keep(r);
     logSession(recordingEntry(r));
   }, [keep, logSession]);
+  /** The list of recordings is on two screens. Whoever is at one of them stays there. */
+  const showRecordings = useCallback(() => {
+    if (shown.current !== 'device') navigate('recordings');
+  }, [navigate]);
   const startRecording = useCallback(() => {
     if (!recordings.full) return void engine.startRecording();
-    navigate('device');
+    showRecordings();
     toast(`${MAX_RECORDINGS} recordings are kept already. Delete one you no longer need to record again.`);
-  }, [engine, navigate, recordings.full]);
+  }, [engine, recordings.full, showRecordings]);
   const finishRecording = useCallback(() => {
     const r = engine.stopRecording();
     if (!r) return toast('The recording was empty, so there is nothing to keep.');
     keepRecording(r);
-    navigate('device');
-    toast('Recording stopped. You can replay or download it under Device.');
-  }, [engine, keepRecording, navigate]);
+    showRecordings();
+    toast(`Recording stopped. You can replay or download it under ${VIEW_TITLE[shown.current]}.`);
+  }, [engine, keepRecording, showRecordings]);
   useEffect(() => {
-    engine.onRecordingLimit = finishRecording;
+    // Nobody asked for this end. Whoever is writing or asking for help stays where they are.
+    engine.onRecordingLimit = () => {
+      const r = engine.stopRecording();
+      if (!r) return;
+      keepRecording(r);
+      toast(`The recording reached its limit of ${MAX_RECORDING_MS / 60000} minutes. It ended and was kept under Recordings.`);
+    };
     return () => {
       engine.onRecordingLimit = null;
     };
-  }, [engine, finishRecording]);
+  }, [engine, keepRecording]);
   useEffect(() => {
     engine.onRecordingCut = (r) => {
       keepRecording(r);
-      toast('The signal source changed. The recording ended with it and was kept under Device.');
+      toast('The signal source changed. The recording ended with it and was kept under Recordings.');
     };
     return () => {
       engine.onRecordingCut = null;
@@ -304,6 +399,9 @@ function Shell() {
   const updateSettings = useCallback(
     (wanted: Partial<AppSettings>) => {
       const patch = engine.configurationLocked ? withoutMainsFilter(wanted) : wanted;
+      const { classList, dataset } = document.documentElement;
+      const recolours = (patch.theme !== undefined && (resolveTheme(patch.theme) === 'dark') !== classList.contains('dark')) || (patch.contrast !== undefined && patch.contrast !== dataset.contrast);
+      if (recolours) fadeColours();
       setSettings((prev) => ({ ...prev, ...patch }));
       const { defaultSignalCondition: condition, notchFilterEnabled: notch } = patch;
       if (condition) setSimConfig((c) => ({ ...c, ...CONDITION_PRESETS[condition] }));
@@ -331,6 +429,8 @@ function Shell() {
     [setLearned, settings.learnWords]
   );
 
+  const countPhrase = useCallback((text: string) => setPhraseUsage((prev) => ({ ...prev, [text]: (prev[text] ?? 0) + 1 })), [setPhraseUsage]);
+
   /** The only way to change the channels or their direction. Refused while a recording runs. */
   const changeChannelMap = useCallback(
     (map: ChannelMap) => {
@@ -353,6 +453,8 @@ function Shell() {
     setLearned(EMPTY_LEARNED);
     changeChannelMap(DEFAULT_CHANNEL_MAP);
     setLastConnection(null);
+    setSidebarCollapsed(false);
+    setNav(EMPTY_NAV);
     draft.reset();
     setDocuments(SAMPLE_DOCUMENTS);
     setPlace({ docId: SAMPLE_DOCUMENTS[0].id, index: 0 });
@@ -360,47 +462,110 @@ function Shell() {
     setSimConfig(DEFAULT_SIMULATION_CONFIG);
     engine.clearLog();
     return true;
-  }, [changeChannelMap, clearRecordings, draft, engine, setCalibration, setHelpPhrases, setLastConnection, setLearned, setPhraseUsage, setProfiles, setSavedMessages, setSessions, setSettings]);
+  }, [changeChannelMap, clearRecordings, draft, engine, setCalibration, setHelpPhrases, setLastConnection, setLearned, setPhraseUsage, setProfiles, setSavedMessages, setSessions, setSettings, setSidebarCollapsed, setNav]);
 
+  const compose = (phrase: string, ready = true) => {
+    draft.update((t) => (t.trim() ? `${t.trim()} ${phrase} ` : `${phrase} `));
+    if (ready) countPhrase(phrase);
+    navigate('write');
+    toast(`Added “${phrase.length > 60 ? `${phrase.slice(0, 59)}…` : phrase}” to your message.`);
+  };
+  const toggleTheme = () => updateSettings({ theme: theme === 'light' ? 'dark' : 'light' });
   const canvasTheme = `${theme}-${settings.contrast}-${settings.motion}-${settings.textScale}`;
+  const effects = useAllowedEffects(settings);
+  useLitCards(effects !== 'off');
   const canRecord = signal.source.kind === 'SIMULATED' || signal.source.kind === 'LIVE';
 
   return (
+    <EffectsContext.Provider value={effects}>
+    <ViewContext.Provider value={activeView}>
+    <MotionRoot calm={settings.motion === 'reduced'}>
     <div className="min-h-screen">
-      <a href="#main-content" className="nb-btn nb-btn-primary sr-only focus:not-sr-only focus:!fixed focus:!top-3 focus:!left-3 focus:!z-50">
+      <a
+        href="#main-content"
+        // Followed as a link, it would be a step in the history without a screen, and open the Dashboard.
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+          mainRef.current?.focus({ preventScroll: true });
+        }}
+        className="nb-btn nb-btn-primary sr-only focus:not-sr-only focus:!fixed focus:!top-3 focus:!left-3 focus:!z-50"
+      >
         Skip to main content
       </a>
 
       <Sidebar
-        activeView={activeView}
-        onSelectView={navigate}
+        place={here}
+        onOpen={openPlace}
+        nav={nav}
+        onNav={setNav}
+        onFind={() => setFinding(true)}
+        navy={settings.contrast !== 'high'}
         mobileOpen={menuOpen}
         onCloseMobile={() => setMenuOpen(false)}
         theme={theme}
-        onToggleTheme={() => updateSettings({ theme: theme === 'light' ? 'dark' : 'light' })}
+        onToggleTheme={toggleTheme}
+        collapsed={sidebarCollapsed}
+        onCollapse={setSidebarCollapsed}
       />
 
-      <div className="flex min-h-screen flex-col lg:pl-60">
+      <div className="nb-page">
         <header className="nb-header">
           <div
-            className="flex h-14 items-center justify-between gap-3 border-b px-4 max-sm:gap-1 max-sm:pr-3 max-sm:pl-1 sm:px-8"
-            style={{ background: 'var(--nb-surface)', borderColor: 'var(--nb-line)' }}
+            className="nb-glass flex h-16 items-center justify-between gap-3 border-b px-4 max-sm:h-14 max-sm:gap-1 max-sm:pr-3 max-sm:pl-1 max-[22.4rem]:pr-1.5 sm:px-8"
+            style={{ borderColor: 'var(--nb-line)' }}
           >
-            <div className="flex min-w-0 items-center gap-2 max-sm:gap-1">
+            {/* The path beside the title is shown as far as there is room for it. The title itself is never cut. */}
+            <div className="@container flex min-w-0 flex-1 items-center gap-2 max-sm:gap-1">
               <button type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)} className="nb-btn nb-btn-quiet !px-3 lg:hidden">
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <span aria-hidden="true" className="nb-muted hidden text-sm whitespace-nowrap sm:inline">
-                {NAV_GROUPS.find((g) => g.items.some((i) => i.id === activeView))?.heading}
+              <span aria-hidden="true" className="nb-muted hidden shrink-0 text-sm whitespace-nowrap @[25rem]:inline">
+                {NAV_GROUPS.find((g) => g.items.includes(here))?.heading}
                 <span className="mx-2 opacity-60">/</span>
               </span>
-              <h1 className="line-clamp-2 text-sm leading-tight font-semibold">{VIEW_TITLE[activeView]}</h1>
+              <h1 className="line-clamp-2 text-[0.9375rem] leading-tight font-semibold tracking-[-0.01em] sm:shrink-0">{VIEW_TITLE[activeView]}</h1>
+              {here.title !== VIEW_TITLE[activeView] && (
+                <span key={here.key} aria-hidden="true" className="nb-muted nb-fade hidden shrink-0 text-sm whitespace-nowrap @[33rem]:inline">
+                  <span className="mr-2 opacity-60">/</span>
+                  {here.title}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-pressed={nav.favourites.includes(here.key)}
+                aria-label={`Favourite: ${here.title}`}
+                data-tip="Keep in the navigation"
+                data-tip-side="below"
+                className="nb-btn nb-btn-quiet nb-btn-icon nb-star max-lg:hidden"
+                onClick={() => setNav((n) => ({ ...n, favourites: toggled(n.favourites, here.key) }))}
+              >
+                <Star className="h-4 w-4" fill={nav.favourites.includes(here.key) ? 'currentColor' : 'none'} aria-hidden="true" />
+              </button>
             </div>
+            <div className="flex shrink-0 items-center gap-1.5 max-sm:gap-0.5">
+            <DeviceChip device={device} onOpen={() => navigate('device')} />
+            <button
+              type="button"
+              className="nb-btn nb-btn-quiet nb-btn-icon max-sm:hidden"
+              aria-label={theme === 'light' ? 'Use dark theme' : 'Use light theme'}
+              data-tip={theme === 'light' ? 'Dark theme' : 'Light theme'}
+              data-tip-side="below"
+              onClick={toggleTheme}
+            >
+              {theme === 'light' ? <Moon className="nb-fade h-[18px] w-[18px]" aria-hidden="true" /> : <Sun className="nb-fade h-[18px] w-[18px]" aria-hidden="true" />}
+            </button>
+            <button type="button" className="nb-btn nb-btn-quiet nb-btn-icon max-lg:hidden" aria-label="Open settings" data-tip="Settings" data-tip-side="below" onClick={() => navigate('settings')}>
+              <Settings className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
+            <span className="max-[359px]:hidden">
+              <Notifications />
+            </span>
             <button
               type="button"
               disabled={!canRecord}
               onClick={() => (signal.recording ? finishRecording() : startRecording())}
-              className={`nb-btn nb-btn-small shrink-0 whitespace-nowrap tabular-nums ${signal.recording ? 'nb-btn-danger' : ''}`}
+              className={`nb-btn nb-btn-small ml-1.5 shrink-0 whitespace-nowrap tabular-nums max-sm:ml-0 ${signal.recording ? 'nb-btn-danger' : ''}`}
             >
               {signal.recording ? (
                 <Square className="h-4 w-4" aria-hidden="true" />
@@ -415,8 +580,9 @@ function Shell() {
                 </span>
               )}
             </button>
+            </div>
           </div>
-          <SignalBar />
+          <SignalBar theme={canvasTheme} />
         </header>
 
         <main
@@ -424,7 +590,7 @@ function Shell() {
           id="main-content"
           tabIndex={-1}
           aria-label={VIEW_TITLE[activeView]}
-          className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-5 pb-[calc(1.5rem+var(--nb-bar))] outline-none sm:px-8 sm:pt-8 sm:pb-[calc(2rem+var(--nb-bar))]"
+          className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-5 pb-[calc(1.5rem+var(--nb-bar))] outline-none sm:px-8 sm:pt-8 sm:pb-[calc(2rem+var(--nb-bar))]"
         >
           {storageFailed && (
             <div className="mb-6">
@@ -433,10 +599,11 @@ function Shell() {
               </Notice>
             </div>
           )}
-          <RecordingGuard recordings={recordings} running={signal.recording !== null} onOpen={() => navigate('device')} />
+          <RecordingGuard recordings={recordings} running={signal.recording !== null} onOpen={showRecordings} />
           <ErrorBoundary key={activeView}>
             <div className="nb-view">
-            <Suspense fallback={<ScreenSkeleton />}>
+            <span key={`sweep-${activeView}`} aria-hidden="true" className="nb-sweep" />
+            <Suspense fallback={<ScreenSkeleton view={activeView} icon={iconOf(activeView)} />}>
               {activeView === 'dashboard' && (
                 <DashboardView
                   theme={canvasTheme}
@@ -444,16 +611,62 @@ function Shell() {
                   draft={draft.text}
                   reading={{ document: documents.find((d) => d.id === place.docId) ?? documents[0], index: place.index }}
                   helpPhrases={helpPhrases}
-                  recordings={recordings.entries.length}
+                  recordings={recordings.entries}
+                  recordingsLoading={recordings.loading}
+                  device={device}
+                  lastConnection={lastConnection}
+                  phraseUsage={phraseUsage}
+                  onCompose={compose}
                   onNavigate={navigate}
+                  settings={settings}
+                  onOpen={openPlace}
                 />
               )}
               {activeView === 'monitor' && (
-                <SignalMonitorView theme={canvasTheme} simConfig={simConfig} onUpdateSimConfig={updateSimConfig} settings={settings} onUpdateSettings={updateSettings} />
+                <SignalMonitorView theme={canvasTheme} onNavigate={navigate} simConfig={simConfig} onUpdateSimConfig={updateSimConfig} settings={settings} onUpdateSettings={updateSettings} />
               )}
-              {activeView === 'lab' && <SignalLabView theme={theme} />}
-              {activeView === 'read' && (
+              {activeView === 'control' && <ControlCentreView theme={canvasTheme} onNavigate={navigate} />}
+              {activeView === 'analytics' && <SessionAnalyticsView theme={canvasTheme} recordings={recordings.entries} onNavigate={navigate} />}
+              {activeView === 'phrases' && (
+                <PhraseLibraryView
+                  speech={speech}
+                  settings={settings}
+                  usage={phraseUsage}
+                  savedMessages={savedMessages}
+                  helpPhrases={helpPhrases}
+                  onCompose={compose}
+                  onUsed={countPhrase}
+                  onDeleteMessage={(id) => setSavedMessages((prev) => prev.filter((m) => m.id !== id))}
+                  onAddRequest={(phrase) => setHelpPhrases((prev) => [...prev, phrase])}
+                  onDeleteRequest={(id) => setHelpPhrases((prev) => prev.filter((p) => p.id !== id))}
+                  onLogSession={logSession}
+                  onQuickNeeds={() => openPlace(placeOf('read:phrases')!)}
+                />
+              )}
+              {activeView === 'recordings' && (
+                <RecordingsView
+                  theme={canvasTheme}
+                  recordings={recordings}
+                  replayBlocked={device.phase === 'streaming' || device.phase === 'connecting' || device.phase === 'reconnecting'}
+                  canRecord={canRecord}
+                  onStart={startRecording}
+                  onStop={finishRecording}
+                  onNavigate={navigate}
+                />
+              )}
+              {activeView === 'recognition' && (
+                <RecognitionView theme={canvasTheme} tab={recognitionTab} onTab={setRecognitionTab} onNavigate={navigate} onGestures={() => openPlace(placeOf('advanced:gestures')!)} />
+              )}
+              {activeView === 'visualizer' && <SignalVisualizerView theme={canvasTheme} onNavigate={navigate} />}
+              {activeView === 'hardware' && <HardwareView theme={canvasTheme} device={device} lastConnection={lastConnection} onNavigate={navigate} />}
+              {activeView === 'fft' && <FftView theme={canvasTheme} onNavigate={navigate} />}
+              {activeView === 'lab' && <SignalLabView />}
+              {activeView === 'read' && readTab === 'phrases' && (
+                <PhraseBoard speech={speech} settings={settings} usage={phraseUsage} onUsed={countPhrase} onLogSession={logSession} onTab={setReadTab} />
+              )}
+              {activeView === 'read' && readTab === 'texts' && (
                 <ReadModeView
+                  onTab={setReadTab}
                   speech={speech}
                   documents={documents}
                   onAddDocument={(doc) => setDocuments((prev) => [doc, ...prev])}
@@ -484,7 +697,7 @@ function Shell() {
                     ])
                   }
                   phraseUsage={phraseUsage}
-                  onRecordPhraseUsage={(text) => setPhraseUsage((prev) => ({ ...prev, [text]: (prev[text] ?? 0) + 1 }))}
+                  onRecordPhraseUsage={countPhrase}
                   onLogSession={logSession}
                 />
               )}
@@ -524,7 +737,7 @@ function Shell() {
               )}
               {activeView === 'history' && (
                 <SessionHistoryView
-                  onOpenRecordings={() => navigate('device')}
+                  onOpenRecordings={() => navigate('recordings')}
                   sessions={sessions}
                   onDeleteSession={(id) => setSessions((prev) => prev.filter((s) => s.id !== id))}
                   onClearAll={() => setSessions([])}
@@ -539,7 +752,7 @@ function Shell() {
                   onForgetWords={() => setLearned(EMPTY_LEARNED)}
                   recordings={recordings.entries}
                   onResetAllData={resetEverything}
-                  onOpenAdvanced={() => navigate('advanced')}
+                  onOpenAdvanced={() => openPlace(placeOf('advanced')!)}
                 />
               )}
               {activeView === 'advanced' && (
@@ -576,8 +789,20 @@ function Shell() {
           </ErrorBoundary>
         </main>
       </div>
-      <TabBar activeView={activeView} onSelectView={navigate} onOpenMenu={() => setMenuOpen(true)} />
+      <TabBar place={here} onOpen={openPlace} onOpenMenu={() => setMenuOpen(true)} />
+      {finding && (
+        <Finder
+          nav={nav}
+          now={here.key}
+          onOpen={openPlace}
+          onFavourite={(key) => setNav((n) => ({ ...n, favourites: toggled(n.favourites, key) }))}
+          onClose={() => setFinding(false)}
+        />
+      )}
       <Toaster visibleMs={settings.feedbackMs} />
     </div>
+    </MotionRoot>
+    </ViewContext.Provider>
+    </EffectsContext.Provider>
   );
 }

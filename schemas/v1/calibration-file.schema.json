@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/calibration-file.schema.json",
+  "title": "Calibration file",
+  "description": "File written by profileToFile in src/utils/calibrationFiles.ts.",
+  "x-owner": "Team B (B3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "profile"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-calibration"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "profile": {
+      "$ref": "calibration-profile.schema.json"
+    }
+  }
+}

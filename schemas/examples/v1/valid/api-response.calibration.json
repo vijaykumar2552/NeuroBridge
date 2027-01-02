@@ -1,0 +1,18 @@
+{
+  "format": "neurobridge-response",
+  "version": 1,
+  "contractVersion": "1.1.0",
+  "requestId": "2d8c7e3f-91a2-4e75-9c73-4161821e3c03",
+  "operation": "calibration.validate",
+  "ok": true,
+  "completedAt": "2027-01-01T09:30:00.012Z",
+  "result": {
+    "usable": false,
+    "problems": [
+      {
+        "text": "Filter settings have changed since calibration.",
+        "advice": "Calibrate again."
+      }
+    ]
+  }
+}

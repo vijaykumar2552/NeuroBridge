@@ -3,7 +3,7 @@
  * installed Chrome or Edge and Node's own WebSocket. No extra dependency.
  */
 import { ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -34,13 +34,27 @@ export class Browser {
         else w?.resolve(m.result);
       } else if (m.sessionId) this.listeners.get(m.sessionId)?.(m.method, m.params);
     });
+    // Standby cuts this connection. Without an answer here the tests would wait for ever instead of failing.
+    socket.addEventListener('close', () => {
+      this.lost = new Error('The connection to the browser was lost. Did the computer go to sleep, or did the browser close?');
+      for (const w of this.waiting.values()) w.reject(this.lost);
+      this.waiting.clear();
+      for (const tell of this.listeners.values()) tell('Browser.lost', { error: this.lost });
+    });
   }
 
-  static async launch(): Promise<Browser> {
+  private lost: Error | null = null;
+
+  /** `preferences` are written into the throwaway profile before the browser starts. */
+  static async launch(more: string[] = [], preferences?: object): Promise<Browser> {
     const exe = CANDIDATES.find((c) => c && existsSync(c));
     if (!exe) throw new Error('No Chrome or Edge found. Set CHROME_PATH.');
     // A throwaway profile, so nothing touches the person's own browser data.
     const profile = mkdtempSync(path.join(tmpdir(), 'neurobridge-e2e-'));
+    if (preferences) {
+      mkdirSync(path.join(profile, 'Default'));
+      writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify(preferences));
+    }
     const child = spawn(exe, [
       '--headless=new',
       '--remote-debugging-port=0',
@@ -52,6 +66,7 @@ export class Browser {
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       '--disable-backgrounding-occluded-windows',
+      ...more,
       'about:blank',
     ]);
     const url = await new Promise<string>((resolve, reject) => {
@@ -75,6 +90,7 @@ export class Browser {
   }
 
   send(method: string, params: Json = {}, sessionId?: string): Promise<Json> {
+    if (this.lost) return Promise.reject(this.lost);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
@@ -82,12 +98,12 @@ export class Browser {
     });
   }
 
-  /** A page in its own context, so tests share no storage. `context` opens another tab next to an existing page instead. */
+  /** A page in its own context, so tests share no storage. `context` opens another tab next to an existing page instead, or in the profile itself: 'profile'. */
   async page(options: { width?: number; height?: number; before?: string; context?: string } = {}): Promise<Page> {
-    const browserContextId: string = options.context ?? (await this.send('Target.createBrowserContext')).browserContextId;
+    const browserContextId: string | undefined = options.context === 'profile' ? undefined : options.context ?? (await this.send('Target.createBrowserContext')).browserContextId;
     const { targetId } = await this.send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
-    const page = new Page((m, p) => this.send(m, p, sessionId), () => this.send('Target.disposeBrowserContext', { browserContextId }), browserContextId, targetId);
+    const page = new Page((m, p) => this.send(m, p, sessionId), () => (browserContextId ? this.send('Target.disposeBrowserContext', { browserContextId }) : this.send('Target.closeTarget', { targetId })), browserContextId, targetId);
     this.listeners.set(sessionId, (method, params) => page.onEvent(method, params));
     await Promise.all(['Page', 'Runtime', 'Network', 'DOM', 'Log'].map((d) => page.send(`${d}.enable`)));
     await page.size(options.width ?? 1440, options.height ?? 1000);
@@ -97,7 +113,7 @@ export class Browser {
 
   async close(): Promise<void> {
     const exited = new Promise((r) => this.process.once('exit', r));
-    await this.send('Browser.close').catch(() => undefined);
+    await this.send('Browser.close').catch(() => this.process.kill());
     await Promise.race([exited, sleep(5000)]);
     rmSync(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
@@ -110,12 +126,13 @@ export class Page {
   dialogs: string[] = [];
   /** The answer to them: true leaves the page. */
   leave = true;
-  private loaded: (() => void) | null = null;
+  private loading: { done: () => void; failed: (e: Error) => void } | null = null;
 
   constructor(public send: (method: string, params?: Json) => Promise<Json>, public close: () => Promise<unknown>, public context = '', public target = '') {}
 
   onEvent(method: string, p: Json): void {
-    if (method === 'Page.loadEventFired') this.loaded?.();
+    if (method === 'Page.loadEventFired') this.loading?.done();
+    if (method === 'Browser.lost') this.loading?.failed(p.error);
     if (method === 'Page.javascriptDialogOpening') {
       this.dialogs.push(p.type);
       void this.send('Page.handleJavaScriptDialog', { accept: this.leave }).catch(() => undefined);
@@ -128,12 +145,14 @@ export class Page {
 
   async size(width: number, height: number): Promise<void> {
     await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
+    // The page answers a new size with its next picture. On a busy computer that can take longer than any fixed pause.
+    await this.eval('new Promise((r) => { setTimeout(r, 3000); requestAnimationFrame(() => requestAnimationFrame(() => r())); })');
   }
 
+  private nextLoad = () => new Promise<void>((done, failed) => (this.loading = { done, failed }));
+
   async goto(url: string): Promise<void> {
-    const done = new Promise<void>((r) => (this.loaded = r));
-    await this.send('Page.navigate', { url });
-    await done;
+    await Promise.all([this.nextLoad(), this.send('Page.navigate', { url })]);
     await this.ready();
   }
 
@@ -141,9 +160,7 @@ export class Page {
   private ready = () => this.until(`document.querySelector('main h2') && document.title.includes('·')`);
 
   async reload(): Promise<void> {
-    const done = new Promise<void>((r) => (this.loaded = r));
-    await this.send('Page.reload');
-    await done;
+    await Promise.all([this.nextLoad(), this.send('Page.reload')]);
     await this.ready();
   }
 
@@ -179,18 +196,29 @@ export class Page {
       const r = e.getBoundingClientRect();
       const x = r.x + r.width / 2, y = r.y + r.height / 2;
       const top = document.elementFromPoint(x, y);
-      return { x, y, hit: !!top && (e.contains(top) || top.contains(e)) };
+      // Something around the button is not the button. Only a label passes a click on to its input.
+      const ours = (n) => e.contains(n) || !!e.closest('label')?.contains(n);
+      const say = (n) => n?.tagName ? n.tagName.toLowerCase() + ' “' + (n.getAttribute('aria-label') || n.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 40) + '”' : 'nothing';
+      window.__click = { came: false, seen: [], where: () => { const n = e.getBoundingClientRect(); return (e.isConnected ? '' : 'replaced, ') + (e.disabled ? 'disabled, ' : '') + 'moved by ' + Math.round(n.x - r.x) + ', ' + Math.round(n.y - r.y) + ' px'; } };
+      const mine = window.__click;
+      const look = (ev) => { mine.seen.push(ev.type + ' on ' + say(ev.target)); if (ev.type === 'click' && ours(ev.target)) mine.came = true; };
+      for (const t of ['mousedown', 'mouseup', 'click']) addEventListener(t, look, { capture: true, once: true });
+      return { x, y, hit: !!top && ours(top) };
     })()`);
     if (!at.hit) throw new Error(`“${name}” is covered by another element.`);
     for (const type of ['mousePressed', 'mouseReleased']) {
       await this.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
     }
+    // A click that went elsewhere is reported here, with its reason, and not seconds later as something that never came.
+    // The page may be gone after a click that leaves it; then there is nothing to ask.
+    const missed = await this.eval<string | null>(`window.__click && !window.__click.came ? (window.__click.seen.join('; ') || 'no mouse event at all') + '; the button has ' + window.__click.where() : null`).catch(() => null);
+    if (missed) throw new Error(`The click on “${name}” did not arrive: ${missed}`);
   }
 
   async press(key: string): Promise<void> {
     const special: Record<string, [string, number, string?]> = {
       ' ': ['Space', 32, ' '], Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27], Tab: ['Tab', 9],
-      ArrowRight: ['ArrowRight', 39], ArrowLeft: ['ArrowLeft', 37], ArrowDown: ['ArrowDown', 40], ArrowUp: ['ArrowUp', 38],
+      Home: ['Home', 36], End: ['End', 35], ArrowRight: ['ArrowRight', 39], ArrowLeft: ['ArrowLeft', 37], ArrowDown: ['ArrowDown', 40], ArrowUp: ['ArrowUp', 38],
     };
     const [code, keyCode, text] = special[key] ?? [`Key${key.toUpperCase()}`, key.toUpperCase().charCodeAt(0), key];
     await this.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, text });

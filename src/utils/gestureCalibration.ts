@@ -125,6 +125,8 @@ export interface GestureRecognitionOptions {
   cooldownActive?: boolean;
   requireConfirmation?: boolean;
   source?: 'SIMULATED' | 'NPG_LITE';
+  /** What the numbers of the window are, for the wording only. An uncalibrated device delivers counts. */
+  unit?: string;
 }
 
 export interface GestureRecognitionResult {
@@ -579,6 +581,9 @@ function clamp01(x: number): number {
   return Math.max(0, Math.min(1, x));
 }
 
+/** A movement with less confidence than this is never called recognised. */
+export const MIN_CONFIDENCE = 0.58;
+
 /**
  * Deterministic experimental gesture recognizer with explicit confidence math
  * and strict false-trigger prevention.
@@ -595,7 +600,7 @@ export function recognizeGestureFromWindow(
   thresholds: ExperimentalThresholds,
   options: GestureRecognitionOptions = {}
 ): GestureRecognitionResult {
-  const minConfidence = options.minConfidence ?? 0.58;
+  const minConfidence = options.minConfidence ?? MIN_CONFIDENCE;
   const source = options.source ?? 'SIMULATED';
   const requireConfirmation = options.requireConfirmation ?? true;
   const emptyBreakdown: ConfidenceBreakdown = {
@@ -691,7 +696,7 @@ export function recognizeGestureFromWindow(
         noiseSeparation: 0,
         channelPurity: clamp01(1 - crossTalkRatio),
       },
-      reason: `Rejected: high-frequency noise (${diffRms} μV) exceeds experimental limit (${maxAllowedDiffRms.toFixed(1)} μV).`,
+      reason: `Rejected: high-frequency noise (${diffRms} ${options.unit ?? 'μV'}) exceeds experimental limit (${maxAllowedDiffRms.toFixed(1)} ${options.unit ?? 'μV'}).`,
       metrics: baseMetrics,
       source,
     };

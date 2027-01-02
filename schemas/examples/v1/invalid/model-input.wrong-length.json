@@ -1,0 +1,34 @@
+{
+  "expect": "minItems",
+  "data": {
+    "format": "neurobridge-model-input",
+    "version": 1,
+    "featureSet": {
+      "id": "nb-eog-segment",
+      "version": 1
+    },
+    "startMs": 1416,
+    "endMs": 2096,
+    "features": [
+      -1.72,
+      0.06,
+      -1.72,
+      0.04,
+      -0.05,
+      0.06,
+      0.07,
+      0
+    ],
+    "source": {
+      "kind": "SIMULATED",
+      "unit": "uV",
+      "sampleRateHz": 250,
+      "filters": {
+        "notchEnabled": true,
+        "notchHz": 50,
+        "lowPassHz": 20
+      }
+    },
+    "calibrationProfileId": "prof-1767259900000-12"
+  }
+}

@@ -1,0 +1,450 @@
+{
+ "kind": "a made-up recording",
+ "checks": {
+  "horizontal: count, rate, duration, highest, lowest, their times and holes": {
+   "ok": true,
+   "detail": {
+    "neurobridge": {
+     "samples": 11922,
+     "rate": 500,
+     "durationS": 23.998,
+     "max": 3900,
+     "min": 130,
+     "maxAtS": 4,
+     "minAtS": 6,
+     "missing": 78
+    },
+    "plotter": {
+     "samples": 11922,
+     "rate": 500,
+     "durationS": 23.998,
+     "max": 3900,
+     "min": 130,
+     "maxAtS": 4,
+     "minAtS": 6,
+     "missing": 78
+    },
+    "file": {
+     "samples": 11922,
+     "rate": 500,
+     "durationS": 23.998,
+     "max": 3900,
+     "min": 130,
+     "maxAtS": 4,
+     "minAtS": 6,
+     "missing": 78
+    }
+   }
+  },
+  "horizontal: every sample against the plotter": {
+   "ok": true,
+   "detail": {
+    "largestDifferenceCounts": 0,
+    "withoutPartner": 0
+   }
+  },
+  "horizontal: every sample against the file": {
+   "ok": true,
+   "detail": {
+    "samples": 11922
+   }
+  },
+  "vertical: count, rate, duration, highest, lowest, their times and holes": {
+   "ok": true,
+   "detail": {
+    "neurobridge": {
+     "samples": 11922,
+     "rate": 500,
+     "durationS": 23.998,
+     "max": 4095,
+     "min": 1709,
+     "maxAtS": 20.802,
+     "minAtS": 1.428,
+     "missing": 78
+    },
+    "plotter": {
+     "samples": 11922,
+     "rate": 500,
+     "durationS": 23.998,
+     "max": 4095,
+     "min": 1709,
+     "maxAtS": 20.802,
+     "minAtS": 1.428,
+     "missing": 78
+    },
+    "file": {
+     "samples": 11922,
+     "rate": 500,
+     "durationS": 23.998,
+     "max": 4095,
+     "min": 1709,
+     "maxAtS": 20.802,
+     "minAtS": 1.428,
+     "missing": 78
+    }
+   }
+  },
+  "vertical: every sample against the plotter": {
+   "ok": true,
+   "detail": {
+    "largestDifferenceCounts": 0,
+    "withoutPartner": 0
+   }
+  },
+  "vertical: every sample against the file": {
+   "ok": true,
+   "detail": {
+    "samples": 11922
+   }
+  },
+  "picture of 1 s, input 1, until 16.90 s: every sample at its height and time": {
+   "ok": true,
+   "detail": {
+    "seconds": 1,
+    "until": 16900,
+    "input": 1,
+    "samples": 496,
+    "plotterPoints": 496,
+    "plotterWorstPx": 5.684341886080802e-14,
+    "plotterWorstTimePx": 8.100187187665142e-13,
+    "neurobridgePoints": 496,
+    "neurobridgeWorstPx": 1.1368683772161603e-13,
+    "neurobridgeWorstTimePx": 6.110667527536862e-13,
+    "neurobridgeWorstCounts": 9.094947017729282e-13
+   }
+  },
+  "picture of 1 s, input 2, until 16.90 s: every sample at its height and time": {
+   "ok": true,
+   "detail": {
+    "seconds": 1,
+    "until": 16900,
+    "input": 2,
+    "samples": 496,
+    "plotterPoints": 496,
+    "plotterWorstPx": 2.8421709430404007e-13,
+    "plotterWorstTimePx": 8.100187187665142e-13,
+    "neurobridgePoints": 496,
+    "neurobridgeWorstPx": 5.115907697472721e-13,
+    "neurobridgeWorstTimePx": 6.110667527536862e-13,
+    "neurobridgeWorstCounts": 2.2737367544323206e-12
+   }
+  },
+  "picture of 1 s, input 1, until 22.50 s: every sample at its height and time": {
+   "ok": true,
+   "detail": {
+    "seconds": 1,
+    "until": 22500,
+    "input": 1,
+    "samples": 489,
+    "plotterPoints": 489,
+    "plotterWorstPx": 1.4210854715202004e-13,
+    "plotterWorstTimePx": 2.0463630789890885e-12,
+    "neurobridgePoints": 489,
+    "neurobridgeWorstPx": 2.1316282072803006e-14,
+    "neurobridgeWorstTimePx": 1.3642420526593924e-12,
+    "neurobridgeWorstCounts": 9.094947017729282e-13
+   }
+  },
+  "picture of 1 s, input 2, until 22.50 s: every sample at its height and time": {
+   "ok": true,
+   "detail": {
+    "seconds": 1,
+    "until": 22500,
+    "input": 2,
+    "samples": 489,
+    "plotterPoints": 489,
+    "plotterWorstPx": 1.1368683772161603e-13,
+    "plotterWorstTimePx": 2.0463630789890885e-12,
+    "neurobridgePoints": 489,
+    "neurobridgeWorstPx": 2.2737367544323206e-13,
+    "neurobridgeWorstTimePx": 1.3642420526593924e-12,
+    "neurobridgeWorstCounts": 1.3642420526593924e-12
+   }
+  },
+  "picture of 10 s, input 1, until 16.90 s: every column reaches its lowest and highest sample": {
+   "ok": true,
+   "detail": {
+    "seconds": 10,
+    "until": 16900,
+    "input": 1,
+    "samples": 4995,
+    "plotterPoints": 4995,
+    "plotterWorstPx": 1.4210854715202004e-13,
+    "plotterWorstTimePx": 1.3642420526593924e-12,
+    "neurobridgePoints": 4017,
+    "columns": 1005,
+    "neurobridgeWorstPx": 8.526512829121202e-14,
+    "neurobridgeWorstCounts": 2.9177726901252725e-12
+   }
+  },
+  "picture of 10 s, input 2, until 16.90 s: every column reaches its lowest and highest sample": {
+   "ok": true,
+   "detail": {
+    "seconds": 10,
+    "until": 16900,
+    "input": 2,
+    "samples": 4995,
+    "plotterPoints": 4995,
+    "plotterWorstPx": 1.2505552149377763e-12,
+    "plotterWorstTimePx": 1.3642420526593924e-12,
+    "neurobridgePoints": 4017,
+    "columns": 1005,
+    "neurobridgeWorstPx": 5.968558980384842e-13,
+    "neurobridgeWorstCounts": 3.261404274850899e-12
+   }
+  },
+  "picture of 10 s, input 1, until 22.50 s: every column reaches its lowest and highest sample": {
+   "ok": true,
+   "detail": {
+    "seconds": 10,
+    "until": 22500,
+    "input": 1,
+    "samples": 4924,
+    "plotterPoints": 4924,
+    "plotterWorstPx": 4.547473508864641e-13,
+    "plotterWorstTimePx": 1.5205614545266144e-12,
+    "neurobridgePoints": 3962,
+    "columns": 992,
+    "neurobridgeWorstPx": 1.7053025658242404e-13,
+    "neurobridgeWorstCounts": 5.835545380250557e-12
+   }
+  },
+  "picture of 10 s, input 2, until 22.50 s: every column reaches its lowest and highest sample": {
+   "ok": true,
+   "detail": {
+    "seconds": 10,
+    "until": 22500,
+    "input": 2,
+    "samples": 4924,
+    "plotterPoints": 4924,
+    "plotterWorstPx": 1.6484591469634324e-12,
+    "plotterWorstTimePx": 1.5205614545266144e-12,
+    "neurobridgePoints": 3932,
+    "columns": 992,
+    "neurobridgeWorstPx": 2.3305801732931286e-12,
+    "neurobridgeWorstCounts": 4.7957244602842504e-11
+   }
+  },
+  "a Chords file with holes, opened here: numbers and times as in the original": {
+   "ok": true,
+   "detail": {
+    "samples": 11922,
+    "rowsWithoutNumber": 78
+   }
+  },
+  "no errors in the page of NeuroBridge": {
+   "ok": true,
+   "detail": []
+  }
+ },
+ "plotter": {
+  "headers": [
+   "Counter",
+   "time_s",
+   "raw_horizontal_CH",
+   "raw_vertical_CH",
+   "filtered_horizontal_CH",
+   "filtered_vertical_CH"
+  ],
+  "rows": 12000,
+  "rate": 500
+ },
+ "keptWholeRecording": true,
+ "numbers": {
+  "horizontal": {
+   "neurobridge": {
+    "samples": 11922,
+    "rate": 500,
+    "durationS": 23.998,
+    "max": 3900,
+    "min": 130,
+    "maxAtS": 4,
+    "minAtS": 6,
+    "missing": 78
+   },
+   "plotter": {
+    "samples": 11922,
+    "rate": 500,
+    "durationS": 23.998,
+    "max": 3900,
+    "min": 130,
+    "maxAtS": 4,
+    "minAtS": 6,
+    "missing": 78
+   },
+   "file": {
+    "samples": 11922,
+    "rate": 500,
+    "durationS": 23.998,
+    "max": 3900,
+    "min": 130,
+    "maxAtS": 4,
+    "minAtS": 6,
+    "missing": 78
+   },
+   "largestDifference": 0,
+   "withoutPartner": 0
+  },
+  "vertical": {
+   "neurobridge": {
+    "samples": 11922,
+    "rate": 500,
+    "durationS": 23.998,
+    "max": 4095,
+    "min": 1709,
+    "maxAtS": 20.802,
+    "minAtS": 1.428,
+    "missing": 78
+   },
+   "plotter": {
+    "samples": 11922,
+    "rate": 500,
+    "durationS": 23.998,
+    "max": 4095,
+    "min": 1709,
+    "maxAtS": 20.802,
+    "minAtS": 1.428,
+    "missing": 78
+   },
+   "file": {
+    "samples": 11922,
+    "rate": 500,
+    "durationS": 23.998,
+    "max": 4095,
+    "min": 1709,
+    "maxAtS": 20.802,
+    "minAtS": 1.428,
+    "missing": 78
+   },
+   "largestDifference": 0,
+   "withoutPartner": 0
+  }
+ },
+ "pictures": [
+  {
+   "seconds": 1,
+   "until": 16900,
+   "input": 1,
+   "samples": 496,
+   "plotterPoints": 496,
+   "plotterWorstPx": 5.684341886080802e-14,
+   "plotterWorstTimePx": 8.100187187665142e-13,
+   "neurobridgePoints": 496,
+   "neurobridgeWorstPx": 1.1368683772161603e-13,
+   "neurobridgeWorstTimePx": 6.110667527536862e-13,
+   "neurobridgeWorstCounts": 9.094947017729282e-13
+  },
+  {
+   "seconds": 1,
+   "until": 16900,
+   "input": 2,
+   "samples": 496,
+   "plotterPoints": 496,
+   "plotterWorstPx": 2.8421709430404007e-13,
+   "plotterWorstTimePx": 8.100187187665142e-13,
+   "neurobridgePoints": 496,
+   "neurobridgeWorstPx": 5.115907697472721e-13,
+   "neurobridgeWorstTimePx": 6.110667527536862e-13,
+   "neurobridgeWorstCounts": 2.2737367544323206e-12
+  },
+  {
+   "seconds": 1,
+   "until": 22500,
+   "input": 1,
+   "samples": 489,
+   "plotterPoints": 489,
+   "plotterWorstPx": 1.4210854715202004e-13,
+   "plotterWorstTimePx": 2.0463630789890885e-12,
+   "neurobridgePoints": 489,
+   "neurobridgeWorstPx": 2.1316282072803006e-14,
+   "neurobridgeWorstTimePx": 1.3642420526593924e-12,
+   "neurobridgeWorstCounts": 9.094947017729282e-13
+  },
+  {
+   "seconds": 1,
+   "until": 22500,
+   "input": 2,
+   "samples": 489,
+   "plotterPoints": 489,
+   "plotterWorstPx": 1.1368683772161603e-13,
+   "plotterWorstTimePx": 2.0463630789890885e-12,
+   "neurobridgePoints": 489,
+   "neurobridgeWorstPx": 2.2737367544323206e-13,
+   "neurobridgeWorstTimePx": 1.3642420526593924e-12,
+   "neurobridgeWorstCounts": 1.3642420526593924e-12
+  },
+  {
+   "seconds": 10,
+   "until": 16900,
+   "input": 1,
+   "samples": 4995,
+   "plotterPoints": 4995,
+   "plotterWorstPx": 1.4210854715202004e-13,
+   "plotterWorstTimePx": 1.3642420526593924e-12,
+   "neurobridgePoints": 4017,
+   "columns": 1005,
+   "neurobridgeWorstPx": 8.526512829121202e-14,
+   "neurobridgeWorstCounts": 2.9177726901252725e-12
+  },
+  {
+   "seconds": 10,
+   "until": 16900,
+   "input": 2,
+   "samples": 4995,
+   "plotterPoints": 4995,
+   "plotterWorstPx": 1.2505552149377763e-12,
+   "plotterWorstTimePx": 1.3642420526593924e-12,
+   "neurobridgePoints": 4017,
+   "columns": 1005,
+   "neurobridgeWorstPx": 5.968558980384842e-13,
+   "neurobridgeWorstCounts": 3.261404274850899e-12
+  },
+  {
+   "seconds": 10,
+   "until": 22500,
+   "input": 1,
+   "samples": 4924,
+   "plotterPoints": 4924,
+   "plotterWorstPx": 4.547473508864641e-13,
+   "plotterWorstTimePx": 1.5205614545266144e-12,
+   "neurobridgePoints": 3962,
+   "columns": 992,
+   "neurobridgeWorstPx": 1.7053025658242404e-13,
+   "neurobridgeWorstCounts": 5.835545380250557e-12
+  },
+  {
+   "seconds": 10,
+   "until": 22500,
+   "input": 2,
+   "samples": 4924,
+   "plotterPoints": 4924,
+   "plotterWorstPx": 1.6484591469634324e-12,
+   "plotterWorstTimePx": 1.5205614545266144e-12,
+   "neurobridgePoints": 3932,
+   "columns": 992,
+   "neurobridgeWorstPx": 2.3305801732931286e-12,
+   "neurobridgeWorstCounts": 4.7957244602842504e-11
+  }
+ ],
+ "recordingFileInPlotter": {
+  "headers": [
+   "# neurobridge_recording=2"
+  ],
+  "rows": 11934,
+  "columns": [
+   "# neurobridge_recording=2"
+  ],
+  "said": "Chords CSV Plotter Sample Rate (Hz) Scale × FFT Upload CSV ? CHANNELS original.csv ✕ # neurobridge_recording=2 0.00s 23.87s FFT: visible window # neurobridge_recording=2 Step 1 of 5 ✕ CSV files Use this button to load or replace a CSV file. Skip tour Next →"
+ },
+ "chordsFileInPlotter": {
+  "rows": 11922,
+  "durationS": 23.842,
+  "realDurationS": 23.998
+ },
+ "errors": {
+  "neurobridge": [],
+  "plotter": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+}

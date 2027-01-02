@@ -1,0 +1,42 @@
+Sat Jan 02 2027 00:00:59  AMD Ryzen 7 260 w/ Radeon 780M Graphics, 16 threads, Chrome/159.0.0.0, no window, drawn by the processor, 1440 × 1000. SIMULATED SIGNAL.
+minute  main %  heap MB  nodes  listeners  pictures/s  frames > 25 ms  sample to picture ms (middle, 95 %, longest)  samples  wrong order  missing  lines right  history from..to
+The check notices a changed reading and exchanged readings, and accepts the real picture.
+     1    16.2     7.47   1207        237        49.5      36 of 3627                                8.8 16.4 28.2    15000            0        0       4 of 4       2263..17263
+     2    19.3     8.20   1207        237        48.8       2 of 3597                               13.4 16.2 25.2    14998            0        0       4 of 4      17263..32263
+     3    20.2     8.35   1207        237        48.6       8 of 3600                               13.1 16.3 20.1    15000            0        0       4 of 4      32265..47265
+     4    17.3     7.99   1207        237        48.7      46 of 3621                                9.8 16.0 38.0    14999            0        0       4 of 4      47263..62263
+     5    17.3     8.00   1207        237        48.3      33 of 2309                                9.7 15.8 27.7     9497            0        0       4 of 4      56759..71759
+        picture stopped, signal paused, 16 screens visited, source disconnected and connected again. After it: heap 10.72 MB, 1923 nodes, 278 listeners
+     6    20.1    11.52   1923        278        47.7      38 of 4080                               10.5 15.9 35.0    15000            0        0       4 of 4       2965..17965
+     7    22.0    11.93   1923        278        48.1      33 of 3618                               12.3 16.1 27.7    14998            0        0       4 of 4      17965..32965
+     8    18.5    11.91   1923        278        47.9      44 of 3628                                9.7 16.1 29.5    14999            0        0       4 of 4      32963..47963
+     9    17.7    11.35   1923        278        47.4      27 of 3613                               12.7 16.2 27.5    14996            0        0       4 of 4      47959..62959
+    10    18.7    11.35   1923        278        48.1      22 of 2291                               11.5 16.1 37.6     9501            0        0       4 of 4      57459..72459
+        picture stopped, signal paused, 16 screens visited, source disconnected and connected again. After it: heap 11.26 MB, 1923 nodes, 278 listeners
+    11    18.9    11.98   1923        278        46.1      14 of 4089                               13.1 16.4 27.5    15000            0        0       4 of 4       3022..18022
+    12    18.9    12.09   1923        278        48.0      27 of 3618                                9.8 16.2 27.7    14995            0        0       4 of 4      18016..33016
+    13    15.6    12.17   1923        278        49.4      25 of 3607                                8.7 16.4 24.2    15000            0        0       4 of 4      33018..48018
+    14    17.1    11.56   1923        278        50.0       0 of 3598                                9.7 16.6 19.9    15000            0        0       4 of 4      48020..63020
+    15    17.5    11.48   1923        278        49.8       2 of 2274                                9.4 16.7 24.7     9496            0        0       4 of 4      57516..72516
+        picture stopped, signal paused, 16 screens visited, source disconnected and connected again. After it: heap 11.62 MB, 1923 nodes, 278 listeners
+    16    15.1    12.22   1923        278        50.0       1 of 4078                                8.9 16.7 19.1    15000            0        0       4 of 4       3020..18020
+    17    14.4    12.28   1923        278        50.0       3 of 3601                                8.6 16.4 22.7    15000            0        0       4 of 4      18024..33024
+    18    14.8    12.28   1923        278        50.0       1 of 3596                                8.2 15.9 18.8    15000            0        0       4 of 4      33023..48023
+    19    17.7    11.60   1923        278        50.0       0 of 3598                                7.9 15.5 17.6    15000            0        0       4 of 4      48024..63024
+    20    17.5    11.57   1923        278        49.9       0 of 2277                                7.7 15.5 16.8     9501            0        0       4 of 4      57526..72526
+        picture stopped, signal paused, 16 screens visited, source disconnected and connected again. After it: heap 11.46 MB, 1923 nodes, 278 listeners
+    21    12.6    12.13   1923        278        50.0       0 of 4075                                9.4 16.1 18.8    15000            0        0       4 of 4       3007..18007
+    22    17.3    12.28   1923        278        50.0       0 of 3598                                9.7 15.9 21.1    15000            0        0       4 of 4      18007..33007
+    23    17.6    12.30   1923        278        49.8       2 of 3588                                9.5 15.9 25.6    15000            0        0       4 of 4      33007..48007
+    24    17.6    11.67   1923        278        50.0       0 of 3597                                9.3 15.7 19.0    15000            0        0       4 of 4      48006..63006
+    25    17.6    11.68   1923        278        50.0       0 of 2277                                9.0 15.5 17.0     9497            0        0       4 of 4      57502..72502
+        picture stopped, signal paused, 16 screens visited, source disconnected and connected again. After it: heap 11.56 MB, 1928 nodes, 278 listeners
+    26    17.8    12.20   1923        278        50.0       0 of 4078                                8.4 15.3 20.1    15000            0        0       4 of 4       3013..18013
+    27    24.2    12.32   1923        278        49.8       1 of 3596                                8.2 15.0 28.7    15000            0        0       4 of 4      18037..33037
+    28    20.9    12.33   1923        278        49.9       3 of 3579                               7.8 14.6 106.1    14966            0        0       4 of 4      33013..48013
+    29    29.4    11.77   1923        278        49.8       1 of 3596                                8.4 14.5 29.8    15000            0        0       4 of 4      48034..63034
+    30    42.6    11.76   1923        278        49.0       8 of 2255                                9.0 13.9 68.0     9504            0        0       4 of 4      57546..72546
+        picture stopped, signal paused, 16 screens visited, source disconnected and connected again. After it: heap 11.71 MB, 1923 nodes, 278 listeners
+Sat Jan 02 2027 00:30:53  ran 29.9 min, 416947 samples checked one by one
+Nothing was wrong.
+exit 0

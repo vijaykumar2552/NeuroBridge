@@ -31,7 +31,7 @@ describe('settings of the control center', () => {
     assert.equal(s.scanRounds, 3);
     assert.equal(s.helpTimeoutS, 0);
     assert.equal(s.feedbackMs, 6000);
-    assert.equal(s.theme, 'dark');
+    assert.equal(s.theme, DEFAULT_SETTINGS.theme);
     assert.equal(s.density, 'comfortable');
     assert.equal(s.autoScan, false);
     assert.equal(sanitizeSettings({ theme: 'system' }).theme, 'system');

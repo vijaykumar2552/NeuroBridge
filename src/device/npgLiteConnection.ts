@@ -43,6 +43,35 @@ export interface NpgLiteHandlers {
   onLost: (reason: string) => void;
   /** A fault that the connection survived. */
   onFault?: (text: string) => void;
+  /** Every step of the setup, as it happens. For looking at it only: nothing waits for it. */
+  onTrace?: (text: string, reached?: LinkStage) => void;
+}
+
+/** How far the setup of a connection has come. Each stage is reached only when it has really happened. */
+export type LinkStage = 'open' | 'identified' | 'started';
+
+/** What went over the connection, counted where it arrives. */
+export interface LinkTraffic {
+  /** All bytes received, text and unreadable ones included. */
+  bytes: number;
+  /** Pieces in which the browser delivered them. */
+  blocks: number;
+  /** Packets that could be read, before their counters were looked at. */
+  packets: number;
+  /** Readable packets that came twice or out of order. They are not used. */
+  repeated: number;
+  /** Those of them that came out of order: their counter lay behind the newest one. */
+  late: number;
+  /** Places at which the counter skipped numbers. */
+  jumps: number;
+  /** Packets that came after a pause so long that whole turns of the counter may be missing. */
+  pauses: number;
+  /** USB: faults of the stream that the connection survived, for example a full buffer of the browser. */
+  faults: number;
+  /** USB: bytes that belong to no packet. Bluetooth: notifications that could not be read. */
+  unreadable: number;
+  /** USB: bytes between START and the first packet, the end of a text for example. No damage. */
+  beforeFirst: number;
 }
 
 export interface NpgLiteStats {
@@ -54,6 +83,7 @@ export interface NpgLiteStats {
 export interface NpgLiteConnection {
   info: NpgLiteInfo;
   stats: () => NpgLiteStats;
+  traffic?: () => LinkTraffic;
   /** USB only: what the board said about itself, and its first bytes after START as hexadecimal numbers. */
   evidence?: () => { reply: string; firstBytes: string };
   close: () => Promise<void>;
@@ -127,12 +157,15 @@ const text = new TextEncoder();
 function createIntake(handlers: NpgLiteHandlers, clock: () => number) {
   const unwrap = new CounterUnwrapper();
   const stats: NpgLiteStats = { received: 0, lost: 0, malformed: 0 };
+  const traffic: LinkTraffic = { bytes: 0, blocks: 0, packets: 0, repeated: 0, late: 0, jumps: 0, pauses: 0, faults: 0, unreadable: 0, beforeFirst: 0 };
   let newest = -1;
   let suspected = 0;
   return {
     stats,
+    traffic,
     accept(packets: RawPacket[]) {
       if (packets.length === 0) return;
+      traffic.packets += packets.length;
       const now = clock();
       const samples: NpgSample[] = [];
       for (const p of packets) {
@@ -140,13 +173,17 @@ function createIntake(handlers: NpgLiteHandlers, clock: () => number) {
         if (index <= newest) {
           // Repeated or out of order: it cannot be put back into a signal that has moved on.
           stats.malformed += 1;
+          traffic.repeated += 1;
+          if (index < newest) traffic.late += 1;
           continue;
         }
         newest = index;
         const { afterPause, late } = unwrap;
+        if (afterPause) traffic.pauses += 1;
         samples.push({ index, channels: p.channels, ...(afterPause ? { afterPause } : {}), ...(late > 0 ? { lateMs: (late * 1000) / NPG_LITE.sampleRateHz } : {}) });
       }
       stats.lost = unwrap.lost;
+      traffic.jumps = unwrap.jumps;
       if (unwrap.suspected > suspected) {
         handlers.onFault?.(
           `Data came later than expected and did not catch up. About ${unwrap.suspected - suspected} samples may be missing, or this page was busy. The board’s counter cannot tell, so they are not counted as lost.`
@@ -195,8 +232,11 @@ export async function openBluetooth(
     cleanUp.splice(0).forEach((run) => run());
   };
 
+  const trace = (text: string, reached?: LinkStage) => handlers.onTrace?.(text, reached);
+
   try {
     const server = await gatt.connect();
+    trace('The Bluetooth link is open.', 'open');
     listen(device, 'gattserverdisconnected', () => {
       if (closed) return;
       finish();
@@ -205,13 +245,19 @@ export async function openBluetooth(
     const service = await offered(server.getPrimaryService(NPG_LITE.serviceUuid));
     const control = await offered(service.getCharacteristic(NPG_LITE.controlUuid));
     const data = await offered(service.getCharacteristic(NPG_LITE.dataUuid));
+    trace(`The Chords data service was found. The device calls itself “${name}”.`, 'identified');
 
     listen(data, 'characteristicvaluechanged', () => {
       const view = data.value;
       if (closed || !view) return;
+      intake.traffic.blocks += 1;
+      intake.traffic.bytes += view.byteLength;
       const packets = parseBleNotification(new Uint8Array(view.buffer, view.byteOffset, view.byteLength), channelCount);
       if (packets) intake.accept(packets);
-      else intake.stats.malformed += 1;
+      else {
+        intake.stats.malformed += 1;
+        intake.traffic.unreadable += 1;
+      }
     });
     // Listen before starting, so the first samples are not missed.
     await data.startNotifications();
@@ -229,10 +275,12 @@ export async function openBluetooth(
 
     await control.writeValueWithResponse(text.encode('START'));
     if (closed) throw new Error('The Bluetooth connection was lost.');
+    trace('START was sent and accepted.', 'started');
     opened = true;
     return {
       info: { transport: 'bluetooth', name, channelCount, channelsReported: /[36]CH/i.test(name) },
       stats: () => ({ ...intake.stats }),
+      traffic: () => ({ ...intake.traffic }),
       async close() {
         if (closed) return;
         finish();
@@ -294,11 +342,13 @@ export async function openUsb(
   options: { clock?: () => number; identityTimeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<NpgLiteConnection> {
   const clock = options.clock ?? (() => performance.now());
+  const trace = (text: string, reached?: LinkStage) => handlers.onTrace?.(text, reached);
   await openPort(port);
   if (!port.readable || !port.writable) {
     await port.close().catch(() => undefined);
     throw new NpgLiteError('port', 'The USB port could not be opened.');
   }
+  trace(`The port is open at ${NPG_LITE.baudRate} baud.`, 'open');
   let stream = port.readable;
   let reader = stream.getReader();
   const writer = port.writable.getWriter();
@@ -308,6 +358,7 @@ export async function openUsb(
     writing += 1;
     try {
       await writer.write(text.encode(`${name}\n`));
+      trace(`Sent: ${name}`, name === 'START' ? 'started' : undefined);
     } finally {
       writing -= 1;
     }
@@ -329,6 +380,8 @@ export async function openUsb(
     if (!parser) return;
     intake.stats.malformed += Math.max(0, parser.damagedBytes - damaged);
     damaged = parser.damagedBytes;
+    intake.traffic.unreadable = parser.damagedBytes;
+    intake.traffic.beforeFirst = parser.leadingBytes;
   };
 
   const readIdentity = (bytes: Uint8Array) => {
@@ -339,6 +392,7 @@ export async function openUsb(
       const channelCount = channelsFromIdentity(line);
       if (channelCount !== null) {
         reply = /NPG-LITE\S*/i.exec(line)![0];
+        trace(`The board answered: ${reply}`, 'identified');
         return identified({ channelCount, reported: /CH\s*$/i.test(line) });
       }
       const other = /NPG-LITE-\w+/i.exec(line);
@@ -365,6 +419,8 @@ export async function openUsb(
           if (value.length === 0) continue;
           faults = 0;
           anyBytes = true;
+          intake.traffic.blocks += 1;
+          intake.traffic.bytes += value.length;
           if (parser) {
             if (first.length < EVIDENCE_BYTES) first.push(...value.slice(0, EVIDENCE_BYTES - first.length));
             const packets = parser.push(value);
@@ -381,6 +437,7 @@ export async function openUsb(
           reader.releaseLock();
           stream = next;
           reader = next.getReader();
+          intake.traffic.faults += 1;
           parser?.dropPending();
           countDamage();
           handlers.onFault?.('The USB stream had a fault, for example a full buffer. It continues; samples may be missing.');
@@ -456,6 +513,7 @@ export async function openUsb(
         usb: usbInfo(port),
       },
       stats: () => ({ ...intake.stats }),
+      traffic: () => ({ ...intake.traffic }),
       evidence: () => ({ reply, firstBytes: first.map((b) => hex(b, 2)).join(' ') }),
       async close() {
         if (closed) return;

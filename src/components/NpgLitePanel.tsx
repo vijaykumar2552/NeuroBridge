@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Bluetooth, Check, Download, RotateCcw, Unplug, Usb, X } from 'lucide-react';
+import { Bluetooth, Check, Cpu, Download, Laptop, RotateCcw, Unplug, Usb, X } from 'lucide-react';
 import { NpgProblem, isBluetoothSupported, isUsbSupported, usbChip } from '../device/npgLiteConnection';
 import { NPG_LITE } from '../device/npgLiteProtocol';
 import { DeviceController } from '../device/useNpgLite';
@@ -9,42 +9,9 @@ import { ViewId } from '../types';
 import { connectionReport } from '../utils/diagnostics';
 import { ChannelMap } from '../utils/storage';
 import { systemInfo } from '../utils/systemInfo';
+import { connectionStatus } from './connectionStatus';
 import { toast } from './Toaster';
 import { Notice, Stat, downloadText } from './ui';
-
-export type ConnectionTone = 'idle' | 'busy' | 'ok' | 'warn' | 'bad';
-
-/** The one place that names the state of the connection. */
-export function connectionStatus(d: DeviceController): { title: string; text: string; tone: ConnectionTone } {
-  const name = d.name ?? 'the device';
-  switch (d.phase) {
-    case 'choosing':
-      return { title: 'Searching', text: 'The browser shows the devices it finds. Choose your NPG Lite there.', tone: 'busy' };
-    case 'connecting':
-      return { title: 'Device found, connecting', text: `Opening the connection to ${name}.`, tone: 'busy' };
-    case 'reconnecting':
-      return { title: 'Reconnecting', text: `Trying ${name} again.`, tone: 'busy' };
-    case 'streaming':
-      return d.receiving
-        ? { title: 'Receiving data', text: `${name} is connected and sends data.`, tone: 'ok' }
-        : d.unreadable
-          ? { title: 'Data cannot be read', text: `${name} sends something, but not in the expected form. None of it is used. The board may run other firmware.`, tone: 'bad' }
-          : {
-              title: 'Connected, no data yet',
-              text: d.lastSampleAt === null ? `${name} is connected, but nothing has arrived so far.` : `${name} is connected, but nothing has arrived since ${new Date(d.lastSampleAt).toLocaleTimeString()}.`,
-              tone: 'warn',
-            };
-    default:
-      if (d.interrupted) return { title: 'Connection interrupted', text: 'The device stopped being reachable. Eye control has no signal.', tone: 'bad' };
-      if (d.problem === 'permission') return { title: 'Permission denied', text: 'The browser was not allowed to reach the device.', tone: 'bad' };
-      if (d.problem === 'unsupported') return { title: 'Browser not supported', text: 'This browser cannot connect to the device.', tone: 'bad' };
-      if (d.problem === 'port') return { title: 'Port unavailable', text: 'The USB port could not be opened. Nothing is known about the board yet.', tone: 'bad' };
-      if (d.problem === 'no-answer') return { title: 'Device not identified', text: 'The port was opened, but no NPG Lite answered on it.', tone: 'bad' };
-      if (d.problem === 'firmware') return { title: 'Unsupported firmware', text: 'The board was reached, but its firmware does not fit NeuroBridge.', tone: 'bad' };
-      if (d.error) return { title: 'Connection failed', text: 'The device could not be connected.', tone: 'bad' };
-      return { title: 'Disconnected', text: 'No device is connected.', tone: 'idle' };
-  }
-}
 
 /** Whether readable samples come in. Never inferred from the connection alone. */
 export function reception(d: DeviceController): string {
@@ -87,9 +54,9 @@ function Steps({ device }: { device: DeviceController }) {
         const ticked = i < done;
         const now = i === done;
         return (
-          <li key={step} aria-current={now ? 'step' : undefined} className="text-xs font-semibold" style={{ color: ticked ? 'var(--nb-accent-ink)' : now ? 'var(--nb-ink)' : 'var(--nb-muted)' }}>
+          <li key={step} aria-current={now ? 'step' : undefined} className="text-xs font-semibold" style={{ color: ticked ? 'var(--nb-ok)' : now ? 'var(--nb-ink)' : 'var(--nb-muted)' }}>
             <span aria-hidden="true" className="mb-1.5 block h-1 overflow-hidden rounded-full" style={{ background: 'var(--nb-control-line)' }}>
-              <span className="block h-full origin-left transition-transform duration-300" style={{ background: 'var(--nb-accent)', transform: `scaleX(${ticked ? 1 : now ? 0.35 : 0})` }} />
+              <span className="block h-full origin-left transition-transform duration-300" style={{ background: ticked ? 'var(--nb-ok)' : 'var(--nb-accent)', transform: `scaleX(${ticked ? 1 : now ? 0.35 : 0})` }} />
             </span>
             <span className="flex items-center gap-1.5">
               {ticked && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -100,6 +67,33 @@ function Steps({ device }: { device: DeviceController }) {
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * The way from the electrodes' board to this computer. The line is broken without a connection,
+ * and light runs along it only while samples really arrive. The words below say the same.
+ */
+function LinkPicture({ device }: { device: DeviceController }) {
+  const { tone } = connectionStatus(device);
+  const color = { idle: 'var(--nb-line-strong)', busy: 'var(--nb-warn)', ok: 'var(--nb-ok)', warn: 'var(--nb-warn)', bad: 'var(--nb-bad)' }[tone];
+  const by = device.info?.transport ?? device.known?.transport;
+  const Way = by === 'usb' ? Usb : Bluetooth;
+  return (
+    <div aria-hidden="true" data-testid="link-picture" data-tone={tone} className="nb-link" style={{ color }}>
+      <span className="nb-link-end">
+        <Cpu className="h-7 w-7" strokeWidth={1.6} />
+      </span>
+      <span className="nb-link-way" data-flow={device.phase === 'streaming' && device.receiving ? '' : undefined} data-busy={tone === 'busy' ? '' : undefined}>
+        <i />
+        <i />
+        <i />
+        <span className="nb-link-badge">{tone === 'idle' || tone === 'bad' ? <Unplug className="h-4 w-4" /> : <Way className="h-4 w-4" />}</span>
+      </span>
+      <span className="nb-link-end">
+        <Laptop className="h-7 w-7" strokeWidth={1.6} />
+      </span>
+    </div>
   );
 }
 
@@ -119,6 +113,7 @@ export function NpgLitePanel({ device, onNavigate }: { device: DeviceController;
       <p role="status" className="sr-only">
         {status.title}
       </p>
+      <LinkPicture device={device} />
       {device.error && (
         <Notice tone="bad" live="assertive">
           {device.error}
@@ -158,7 +153,7 @@ export function NpgLitePanel({ device, onNavigate }: { device: DeviceController;
           </dl>
           {device.receiving && (
             <Notice tone="info">
-              <strong>Raw readings of the board, not proof of an eye signal.</strong> Inputs without electrodes show noise, and “Good signal” does not change that.
+              <strong>Raw readings of the board, not proof of an eye signal.</strong> Inputs without electrodes show noise, and a quality without warnings does not change that.
               {device.info?.transport === 'usb' && ' Calibration and eye control need electrodes on a person, so they are switched off by USB.'}
             </Notice>
           )}
@@ -177,7 +172,7 @@ export function NpgLitePanel({ device, onNavigate }: { device: DeviceController;
       {phase === 'idle' && (
         <>
           {known && (
-            <div className="flex flex-wrap items-center gap-3 rounded-[10px] border p-4" style={{ borderColor: 'var(--nb-control-line)', background: 'var(--nb-sunken)' }}>
+            <div className="flex flex-wrap items-center gap-3 nb-well p-4">
               <p className="min-w-0 flex-1 basis-52 text-sm">
                 <span className="block font-semibold break-words">{known.name}</span>
                 <span className="nb-muted">
@@ -221,7 +216,7 @@ export function NpgLitePanel({ device, onNavigate }: { device: DeviceController;
               <li>Tick the line below, press Connect, and choose the port that appears only when the board is plugged in.</li>
             </ol>
             <label className="nb-check my-2 text-sm leading-relaxed">
-              <input type="checkbox" style={{ accentColor: 'var(--nb-accent)' }} checked={usbConfirmed} onChange={(e) => setUsbConfirmed(e.target.checked)} />
+              <input type="checkbox" checked={usbConfirmed} onChange={(e) => setUsbConfirmed(e.target.checked)} />
               No electrodes are attached to a person, and no electrode cables are in the board.
             </label>
             <button type="button" className="nb-btn" disabled={!usbConfirmed || !isUsbSupported()} onClick={() => void device.connect('usb')}>
@@ -267,7 +262,7 @@ export function ChannelMapFields({ device, channelMap, onChannelMap }: { device:
         </select>
       </label>
       <label className={`nb-check text-sm ${locked ? '!cursor-default' : ''}`}>
-        <input {...lock} type="checkbox" style={{ accentColor: 'var(--nb-accent)' }} checked={channelMap[invert]} onChange={(e) => onChannelMap({ ...channelMap, [invert]: e.target.checked })} />
+        <input {...lock} type="checkbox" checked={channelMap[invert]} onChange={(e) => onChannelMap({ ...channelMap, [invert]: e.target.checked })} />
         Reverse direction
       </label>
     </div>

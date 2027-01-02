@@ -1,0 +1,4 @@
+PowerOnline False Charging False Discharging True
+30
+energy saver Off
+0

@@ -1,0 +1,328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/model-manifest.schema.json",
+  "title": "Model manifest",
+  "description": "Travels with every model file. A model without a valid manifest is not loaded.",
+  "x-owner": "Team B (B1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "modelId",
+    "modelVersion",
+    "contractVersion",
+    "status",
+    "createdAt",
+    "artifact",
+    "input",
+    "output",
+    "rejectBelow",
+    "training",
+    "evaluation",
+    "licence"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-model-manifest"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "modelId": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "modelVersion": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "contractVersion": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "status": {
+      "enum": [
+        "experimental",
+        "approved",
+        "withdrawn"
+      ]
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileName",
+        "sha256",
+        "opset",
+        "irVersion"
+      ],
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]*\\.onnx$",
+          "description": "File beside the manifest."
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "opset": {
+          "type": "integer",
+          "minimum": 13,
+          "maximum": 21,
+          "description": "Default-domain opset."
+        },
+        "irVersion": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 10,
+          "description": "ONNX IR version."
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dtype",
+        "shape",
+        "featureSet"
+      ],
+      "properties": {
+        "name": {
+          "const": "features"
+        },
+        "dtype": {
+          "const": "float32"
+        },
+        "shape": {
+          "const": [
+            null,
+            12
+          ]
+        },
+        "featureSet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "version"
+          ],
+          "properties": {
+            "id": {
+              "const": "nb-eog-segment"
+            },
+            "version": {
+              "const": 1
+            }
+          }
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dtype",
+        "shape",
+        "classes",
+        "scoreKind"
+      ],
+      "properties": {
+        "name": {
+          "const": "scores"
+        },
+        "dtype": {
+          "const": "float32"
+        },
+        "shape": {
+          "const": [
+            null,
+            5
+          ]
+        },
+        "classes": {
+          "const": [
+            "left",
+            "right",
+            "blink",
+            "double_blink",
+            "no_event"
+          ]
+        },
+        "scoreKind": {
+          "enum": [
+            "uncalibrated",
+            "calibrated_probability"
+          ]
+        }
+      }
+    },
+    "rejectBelow": {
+      "$ref": "common.schema.json#/$defs/ratio",
+      "description": "Scores below this give label uncertain."
+    },
+    "training": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestIds",
+        "evidenceClass",
+        "code"
+      ],
+      "properties": {
+        "manifestIds": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "minItems": 1
+        },
+        "evidenceClass": {
+          "$ref": "common.schema.json#/$defs/evidenceClass"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 7,
+          "description": "Repository and commit."
+        },
+        "preprocessing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Since contract 1.1.0. What the training signals went through. Optional here so that older manifests stay valid; approval requires it.",
+          "required": [
+            "filters",
+            "sampleRatesHz",
+            "units",
+            "segmenter"
+          ],
+          "properties": {
+            "filters": {
+              "$ref": "common.schema.json#/$defs/filterSettings"
+            },
+            "sampleRatesHz": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Rates of the training signals when the features were calculated."
+            },
+            "units": {
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/storedUnit"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "segmenter": {
+              "type": "string",
+              "minLength": 7,
+              "description": "Repository and commit of the code that found resting level and segments."
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Seed of every random step."
+            }
+          }
+        }
+      }
+    },
+    "evaluation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "manifestId",
+          "evidenceClass",
+          "split",
+          "participants",
+          "trials",
+          "correct",
+          "wrong",
+          "missed",
+          "falseCommands",
+          "minutes"
+        ],
+        "properties": {
+          "manifestId": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "evidenceClass": {
+            "$ref": "common.schema.json#/$defs/evidenceClass"
+          },
+          "split": {
+            "enum": [
+              "participant_independent",
+              "session_independent",
+              "within_session"
+            ]
+          },
+          "participants": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "People in the test part."
+          },
+          "trials": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Labelled movements in the test part."
+          },
+          "correct": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Right command."
+          },
+          "wrong": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Another command."
+          },
+          "missed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "No command."
+          },
+          "falseCommands": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Commands without an intended movement."
+          },
+          "minutes": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Length of the test signal."
+          }
+        }
+      },
+      "description": "Counts, never only percentages. Empty while nothing was measured."
+    },
+    "licence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SPDX identifier of the model."
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "approved"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "evaluation": {
+        "minItems": 1
+      }
+    }
+  }
+}

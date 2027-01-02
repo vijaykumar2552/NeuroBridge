@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CircleCheck } from 'lucide-react';
 
 interface ToastItem {
@@ -11,8 +11,31 @@ const LEAVE_MS = 160;
 let nextId = 1;
 let show: ((text: string) => void) | null = null;
 
+export interface PastNotice {
+  id: number;
+  text: string;
+  at: number;
+}
+const KEPT = 30;
+/** Newest first. Never stored, because a message may quote what someone wrote. */
+let past: PastNotice[] = [];
+let changed: (() => void) | null = null;
+const setPast = (list: PastNotice[]) => {
+  past = list;
+  changed?.();
+};
+const watch = (run: () => void) => {
+  changed = run;
+  return () => {
+    changed = null;
+  };
+};
+export const useNotices = () => useSyncExternalStore(watch, () => past);
+export const clearNotices = () => setPast([]);
+
 /** Confirms something that has already happened. Nothing that needs an answer belongs here. */
 export function toast(text: string): void {
+  setPast([{ id: (past[0]?.id ?? 0) + 1, text, at: Date.now() }, ...past].slice(0, KEPT));
   show?.(text);
 }
 
@@ -50,10 +73,11 @@ export function Toaster({ visibleMs }: { visibleMs: number }) {
         <p
           key={i.id}
           data-leaving={i.leaving || undefined}
-          className="nb-toast flex max-w-sm items-center gap-2.5 rounded-lg border px-4 py-3 text-sm font-semibold"
-          style={{ background: 'var(--nb-surface)', borderColor: 'var(--nb-accent)', color: 'var(--nb-ink)', boxShadow: 'var(--nb-shadow-raised)' }}
+          className="nb-toast nb-popover flex max-w-sm items-center gap-3 py-3 pr-5 pl-3 text-sm font-semibold"
         >
-          <CircleCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--nb-accent-ink)' }} aria-hidden="true" />
+          <span className="nb-icon">
+            <CircleCheck className="h-4 w-4" aria-hidden="true" />
+          </span>
           {i.text}
         </p>
       ))}

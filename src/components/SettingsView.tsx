@@ -7,6 +7,7 @@ import { KeyboardLayoutId } from '../utils/communications';
 import { SignalCondition } from '../utils/eogSimulator';
 import { AppSettings, ConfirmMode, SETTING_RANGE, TextScale } from '../utils/storage';
 import { toast } from './Toaster';
+import { ThemeTiles } from './ThemeTiles';
 import { Card, Dialog, MainsFilterLocked, Notice, PageHeader, RangeField, Segmented, Switch } from './ui';
 
 interface SettingsViewProps {
@@ -50,12 +51,14 @@ export function SettingsView({ settings, onUpdateSettings: update, speech, learn
           </button>
         }
       />
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <div className="space-y-6">
         <Card title="Display" icon={Monitor}>
           <div className="space-y-5">
-            <Row label="Theme">
-              <Segmented label="Theme" value={settings.theme} onChange={(theme) => update({ theme })} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]} />
-            </Row>
+            <div>
+              <p className="mb-2 text-sm font-medium">Theme</p>
+              <ThemeTiles value={settings.theme} onChange={(theme) => update({ theme })} />
+            </div>
             <Row label="Contrast" hint="High contrast uses stronger text and borders.">
               <Segmented label="Contrast" value={settings.contrast} onChange={(contrast) => update({ contrast })} options={[['standard', 'Standard'], ['high', 'High']]} />
             </Row>
@@ -70,48 +73,12 @@ export function SettingsView({ settings, onUpdateSettings: update, speech, learn
             <Row label="Motion" hint="Reduced stops animations and slows the signal picture to two updates per second.">
               <Segmented label="Motion" value={settings.motion} onChange={(motion) => update({ motion })} options={[['system', 'As on this computer'], ['reduced', 'Reduced']]} />
             </Row>
+            <Row label="3D and light effects" hint="Automatic leaves out 3D pictures on computers that would struggle. Reduced motion and high contrast leave them out too.">
+              <Segmented label="3D and light effects" value={settings.effects} onChange={(effects) => update({ effects })} options={[['auto', 'Automatic'], ['full', 'Always'], ['off', 'Off']]} />
+            </Row>
             <Row label="Stronger keyboard focus" hint="Draws a wider frame around the selected control.">
               <Switch label="" ariaLabel="Stronger keyboard focus" checked={settings.highContrastFocus} onChange={(highContrastFocus) => update({ highContrastFocus })} />
             </Row>
-          </div>
-        </Card>
-
-        <Card
-          title="Speech"
-          icon={Volume2}
-          aside={
-            <button type="button" className="nb-btn nb-btn-small" onClick={() => speech.speak('Hello, this is how I sound.')}>
-              <Volume2 className="h-4 w-4" aria-hidden="true" />
-              Test voice
-            </button>
-          }
-        >
-          <div className="space-y-5">
-            {speech.lastError && (
-              <Notice tone="bad" live="assertive">
-                {speech.lastError}
-              </Notice>
-            )}
-            <Row label="Speak aloud">
-              <Switch label="" ariaLabel="Speak aloud" checked={settings.ttsEnabled} onChange={(ttsEnabled) => update({ ttsEnabled })} />
-            </Row>
-            <label className="block text-sm font-medium">
-              Voice
-              <select className="nb-field mt-1" value={settings.ttsVoiceURI} onChange={(e) => update({ ttsVoiceURI: e.target.value })}>
-                <option value="">Standard voice</option>
-                {speech.voices.map((v) => (
-                  <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name} ({v.lang}){v.localService ? '' : ', online'}
-                  </option>
-                ))}
-              </select>
-              <span className="nb-muted mt-1 block text-xs leading-relaxed font-normal">
-                Voices marked “online” send the text to the company that provides them. The others work on this computer.
-              </span>
-            </label>
-            <RangeField label="Speed" value={settings.ttsRate} display={`${settings.ttsRate.toFixed(2)}×`} {...SETTING_RANGE.ttsRate} onChange={(ttsRate) => update({ ttsRate })} />
-            <RangeField label="Pitch" value={settings.ttsPitch} display={settings.ttsPitch.toFixed(2)} {...SETTING_RANGE.ttsPitch} onChange={(ttsPitch) => update({ ttsPitch })} />
-            <RangeField label="Volume" value={settings.ttsVolume} display={`${Math.round(settings.ttsVolume * 100)} %`} {...SETTING_RANGE.ttsVolume} onChange={(ttsVolume) => update({ ttsVolume })} />
           </div>
         </Card>
 
@@ -168,6 +135,47 @@ export function SettingsView({ settings, onUpdateSettings: update, speech, learn
             </button>
           </div>
         </Card>
+        </div>
+
+        <div className="space-y-6">
+        <Card
+          title="Speech"
+          icon={Volume2}
+          aside={
+            <button type="button" className="nb-btn nb-btn-small" onClick={() => speech.speak('Hello, this is how I sound.')}>
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              Test voice
+            </button>
+          }
+        >
+          <div className="space-y-5">
+            {speech.lastError && (
+              <Notice tone="bad" live="assertive">
+                {speech.lastError}
+              </Notice>
+            )}
+            <Row label="Speak aloud">
+              <Switch label="" ariaLabel="Speak aloud" checked={settings.ttsEnabled} onChange={(ttsEnabled) => update({ ttsEnabled })} />
+            </Row>
+            <label className="block text-sm font-medium">
+              Voice
+              <select className="nb-field mt-1" value={settings.ttsVoiceURI} onChange={(e) => update({ ttsVoiceURI: e.target.value })}>
+                <option value="">Standard voice</option>
+                {speech.voices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang}){v.localService ? '' : ', online'}
+                  </option>
+                ))}
+              </select>
+              <span className="nb-muted mt-1 block text-xs leading-relaxed font-normal">
+                Voices marked “online” send the text to the company that provides them. The others work on this computer.
+              </span>
+            </label>
+            <RangeField label="Speed" value={settings.ttsRate} display={`${settings.ttsRate.toFixed(2)}×`} {...SETTING_RANGE.ttsRate} onChange={(ttsRate) => update({ ttsRate })} />
+            <RangeField label="Pitch" value={settings.ttsPitch} display={settings.ttsPitch.toFixed(2)} {...SETTING_RANGE.ttsPitch} onChange={(ttsPitch) => update({ ttsPitch })} />
+            <RangeField label="Volume" value={settings.ttsVolume} display={`${Math.round(settings.ttsVolume * 100)} %`} {...SETTING_RANGE.ttsVolume} onChange={(ttsVolume) => update({ ttsVolume })} />
+          </div>
+        </Card>
 
         <Card title="Signal" icon={Activity}>
           <div className="space-y-5">
@@ -185,7 +193,6 @@ export function SettingsView({ settings, onUpdateSettings: update, speech, learn
             {locked && <MainsFilterLocked id={why} />}
           </div>
         </Card>
-      </div>
 
       <Card title="Your data" icon={Database}>
         <p className="nb-muted max-w-3xl text-sm leading-relaxed">
@@ -196,6 +203,8 @@ export function SettingsView({ settings, onUpdateSettings: update, speech, learn
           Delete all my data
         </button>
       </Card>
+        </div>
+      </div>
 
       {asking && (
         <Dialog title="Delete all data?" onClose={() => setAsking(false)}>

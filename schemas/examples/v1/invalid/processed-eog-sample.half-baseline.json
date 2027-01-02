@@ -1,0 +1,11 @@
+{
+  "expect": "dependentRequired",
+  "data": {
+    "timeMs": 1500,
+    "rawH": 2096,
+    "rawV": 2100,
+    "h": 47.2,
+    "v": 51.9,
+    "baseH": 1
+  }
+}

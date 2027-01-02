@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/gesture-annotation.schema.json",
+  "title": "Gesture annotation",
+  "description": "One labelled stretch of a recording.",
+  "x-owner": "Team A (A3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "recordingId",
+    "startMs",
+    "endMs",
+    "label",
+    "labelSource",
+    "intentional",
+    "certain",
+    "annotatorCode"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "recordingId": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "startMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "endMs": {
+      "$ref": "common.schema.json#/$defs/timeMs"
+    },
+    "label": {
+      "$ref": "common.schema.json#/$defs/annotationLabel"
+    },
+    "labelSource": {
+      "enum": [
+        "simulator",
+        "prompted",
+        "human",
+        "algorithm"
+      ],
+      "description": "prompted: the person was asked to do it. algorithm: not independent evidence."
+    },
+    "intentional": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Meant as a command. Null when not known."
+    },
+    "certain": {
+      "type": "boolean",
+      "description": "False when the annotator was not sure; such labels are left out of evaluation."
+    },
+    "annotatorCode": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

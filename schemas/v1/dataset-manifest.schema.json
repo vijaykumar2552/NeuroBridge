@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/dataset-manifest.schema.json",
+  "title": "Dataset manifest",
+  "description": "The entries used for one experiment. The validator also checks that no participant is in two splits and that evidence classes are not mixed.",
+  "x-owner": "Team A (A3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "id",
+    "createdAt",
+    "evidenceClass",
+    "entries"
+  ],
+  "properties": {
+    "format": {
+      "const": "neurobridge-dataset-manifest"
+    },
+    "version": {
+      "const": 1,
+      "description": "Major version of this document type."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "evidenceClass": {
+      "$ref": "common.schema.json#/$defs/evidenceClass"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "dataset-entry.schema.json"
+      },
+      "minItems": 1
+    }
+  }
+}

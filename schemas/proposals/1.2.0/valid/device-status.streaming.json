@@ -1,0 +1,21 @@
+{
+  "format": "neurobridge-device-status",
+  "version": 1,
+  "at": "2027-01-01T17:00:00.000Z",
+  "streamId": "usb-0001",
+  "phase": "streaming",
+  "transport": "usb",
+  "receiving": true,
+  "unreadable": false,
+  "interrupted": false,
+  "channelCount": 6,
+  "benchOnly": true,
+  "batteryPercent": null,
+  "counters": {
+    "received": 5000,
+    "lost": 3,
+    "malformed": 0
+  },
+  "reconnections": 1,
+  "problem": null
+}

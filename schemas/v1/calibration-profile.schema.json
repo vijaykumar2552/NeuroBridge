@@ -1,0 +1,1109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobridge.invalid/schemas/v1/calibration-profile.schema.json",
+  "title": "Calibration profile",
+  "description": "Same shape as SavedCalibrationProfile. Field names end in Uv for historical reasons; conditions.unit says the real unit.",
+  "x-owner": "Team B (B3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "source",
+    "createdAt",
+    "profile",
+    "thresholds",
+    "qualityReport",
+    "captures",
+    "conditions"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Name for display. No personal data."
+    },
+    "source": {
+      "enum": [
+        "SIMULATED",
+        "NPG_LITE"
+      ]
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/utcTime"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "isCalibrated",
+        "savedAt",
+        "horizontalLeftThresholdUv",
+        "horizontalRightThresholdUv",
+        "verticalUpThresholdUv",
+        "verticalDownThresholdUv",
+        "blinkThresholdUv",
+        "baselineNoiseUv",
+        "note"
+      ],
+      "properties": {
+        "isCalibrated": {
+          "const": true
+        },
+        "savedAt": {
+          "$ref": "common.schema.json#/$defs/utcTime"
+        },
+        "horizontalLeftThresholdUv": {
+          "type": "number",
+          "description": "Rounded copy."
+        },
+        "horizontalRightThresholdUv": {
+          "type": "number",
+          "description": "Rounded copy."
+        },
+        "verticalUpThresholdUv": {
+          "type": "number",
+          "description": "Rounded copy."
+        },
+        "verticalDownThresholdUv": {
+          "type": "number",
+          "description": "Rounded copy."
+        },
+        "blinkThresholdUv": {
+          "type": "number",
+          "description": "Rounded copy."
+        },
+        "baselineNoiseUv": {
+          "type": "number",
+          "description": "Rounded copy."
+        },
+        "note": {
+          "type": "string",
+          "description": "Remark."
+        }
+      },
+      "description": "Rounded copy for display. Use thresholds for all calculations."
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baselineHorizontalUv",
+        "baselineVerticalUv",
+        "noiseStdDevUv",
+        "rmsDiffNoiseUv",
+        "horizontalLeftThresholdUv",
+        "horizontalRightThresholdUv",
+        "blinkThresholdUv",
+        "doubleBlinkMinGapMs",
+        "doubleBlinkMaxGapMs",
+        "uncertaintyBandRatio",
+        "maxNoiseRatioFactor"
+      ],
+      "properties": {
+        "baselineHorizontalUv": {
+          "type": "number",
+          "description": "Always 0 in new profiles."
+        },
+        "baselineVerticalUv": {
+          "type": "number",
+          "description": "Always 0 in new profiles."
+        },
+        "noiseStdDevUv": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Noise during the rest step."
+        },
+        "rmsDiffNoiseUv": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Noise of sample differences."
+        },
+        "horizontalLeftThresholdUv": {
+          "type": "number",
+          "exclusiveMaximum": 0,
+          "description": "Limit for left, negative."
+        },
+        "horizontalRightThresholdUv": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Limit for right."
+        },
+        "blinkThresholdUv": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Limit for a blink."
+        },
+        "doubleBlinkMinGapMs": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Shortest gap."
+        },
+        "doubleBlinkMaxGapMs": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Longest gap."
+        },
+        "uncertaintyBandRatio": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Width of the refused band around a limit."
+        },
+        "maxNoiseRatioFactor": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Noise allowed relative to calibration."
+        },
+        "minBlinkWidthMs": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Shortest intentional blink."
+        },
+        "maxBlinkWidthMs": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Longest intentional blink."
+        },
+        "minDoubleBlinkWidthMs": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Shortest blink of a double blink."
+        }
+      }
+    },
+    "qualityReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "overallTier",
+        "separationLeft",
+        "separationRight",
+        "separationBlink",
+        "noiseStdDevUv",
+        "rmsDiffNoiseUv",
+        "repeatedPeakCount",
+        "symmetryDiffPct",
+        "warnings",
+        "formulaNote"
+      ],
+      "properties": {
+        "overallTier": {
+          "enum": [
+            "Adequate",
+            "Marginal",
+            "Noisy"
+          ]
+        },
+        "separationLeft": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Peak divided by noise."
+        },
+        "separationRight": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Peak divided by noise."
+        },
+        "separationBlink": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Peak divided by noise."
+        },
+        "noiseStdDevUv": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Noise."
+        },
+        "rmsDiffNoiseUv": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Noise."
+        },
+        "repeatedPeakCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Peaks in the double blink step."
+        },
+        "symmetryDiffPct": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Difference of left and right in percent."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "formulaNote": {
+          "type": "string",
+          "description": "How separation is calculated."
+        }
+      }
+    },
+    "captures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseline",
+        "noise",
+        "look_left",
+        "look_right",
+        "blink",
+        "repeated"
+      ],
+      "properties": {
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stageId",
+            "sampleCount",
+            "durationMs",
+            "meanHorizontalUv",
+            "meanVerticalUv",
+            "stdDevHorizontalUv",
+            "stdDevVerticalUv",
+            "rmsDiffNoiseUv",
+            "peakHorizontalUv",
+            "peakVerticalUv",
+            "peakCountV",
+            "peakGapMs",
+            "source",
+            "capturedAt"
+          ],
+          "properties": {
+            "stageId": {
+              "enum": [
+                "baseline",
+                "noise",
+                "look_left",
+                "look_right",
+                "blink",
+                "repeated"
+              ]
+            },
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Samples."
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Length."
+            },
+            "meanHorizontalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "meanVerticalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "stdDevHorizontalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "stdDevVerticalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "rmsDiffNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Noise of sample differences."
+            },
+            "restHorizontalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "restVerticalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "peakHorizontalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakVerticalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Gap of the first two peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Gap of the first two peaks."
+            },
+            "peakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the first peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the first peak."
+            },
+            "secondPeakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the second peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the second peak."
+            },
+            "source": {
+              "enum": [
+                "SIMULATED",
+                "NPG_LITE"
+              ]
+            },
+            "capturedAt": {
+              "$ref": "common.schema.json#/$defs/utcTime"
+            }
+          }
+        },
+        "noise": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stageId",
+            "sampleCount",
+            "durationMs",
+            "meanHorizontalUv",
+            "meanVerticalUv",
+            "stdDevHorizontalUv",
+            "stdDevVerticalUv",
+            "rmsDiffNoiseUv",
+            "peakHorizontalUv",
+            "peakVerticalUv",
+            "peakCountV",
+            "peakGapMs",
+            "source",
+            "capturedAt"
+          ],
+          "properties": {
+            "stageId": {
+              "enum": [
+                "baseline",
+                "noise",
+                "look_left",
+                "look_right",
+                "blink",
+                "repeated"
+              ]
+            },
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Samples."
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Length."
+            },
+            "meanHorizontalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "meanVerticalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "stdDevHorizontalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "stdDevVerticalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "rmsDiffNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Noise of sample differences."
+            },
+            "restHorizontalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "restVerticalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "peakHorizontalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakVerticalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Gap of the first two peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Gap of the first two peaks."
+            },
+            "peakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the first peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the first peak."
+            },
+            "secondPeakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the second peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the second peak."
+            },
+            "source": {
+              "enum": [
+                "SIMULATED",
+                "NPG_LITE"
+              ]
+            },
+            "capturedAt": {
+              "$ref": "common.schema.json#/$defs/utcTime"
+            }
+          }
+        },
+        "look_left": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stageId",
+            "sampleCount",
+            "durationMs",
+            "meanHorizontalUv",
+            "meanVerticalUv",
+            "stdDevHorizontalUv",
+            "stdDevVerticalUv",
+            "rmsDiffNoiseUv",
+            "peakHorizontalUv",
+            "peakVerticalUv",
+            "peakCountV",
+            "peakGapMs",
+            "source",
+            "capturedAt"
+          ],
+          "properties": {
+            "stageId": {
+              "enum": [
+                "baseline",
+                "noise",
+                "look_left",
+                "look_right",
+                "blink",
+                "repeated"
+              ]
+            },
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Samples."
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Length."
+            },
+            "meanHorizontalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "meanVerticalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "stdDevHorizontalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "stdDevVerticalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "rmsDiffNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Noise of sample differences."
+            },
+            "restHorizontalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "restVerticalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "peakHorizontalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakVerticalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Gap of the first two peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Gap of the first two peaks."
+            },
+            "peakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the first peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the first peak."
+            },
+            "secondPeakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the second peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the second peak."
+            },
+            "source": {
+              "enum": [
+                "SIMULATED",
+                "NPG_LITE"
+              ]
+            },
+            "capturedAt": {
+              "$ref": "common.schema.json#/$defs/utcTime"
+            }
+          }
+        },
+        "look_right": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stageId",
+            "sampleCount",
+            "durationMs",
+            "meanHorizontalUv",
+            "meanVerticalUv",
+            "stdDevHorizontalUv",
+            "stdDevVerticalUv",
+            "rmsDiffNoiseUv",
+            "peakHorizontalUv",
+            "peakVerticalUv",
+            "peakCountV",
+            "peakGapMs",
+            "source",
+            "capturedAt"
+          ],
+          "properties": {
+            "stageId": {
+              "enum": [
+                "baseline",
+                "noise",
+                "look_left",
+                "look_right",
+                "blink",
+                "repeated"
+              ]
+            },
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Samples."
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Length."
+            },
+            "meanHorizontalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "meanVerticalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "stdDevHorizontalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "stdDevVerticalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "rmsDiffNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Noise of sample differences."
+            },
+            "restHorizontalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "restVerticalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "peakHorizontalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakVerticalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Gap of the first two peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Gap of the first two peaks."
+            },
+            "peakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the first peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the first peak."
+            },
+            "secondPeakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the second peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the second peak."
+            },
+            "source": {
+              "enum": [
+                "SIMULATED",
+                "NPG_LITE"
+              ]
+            },
+            "capturedAt": {
+              "$ref": "common.schema.json#/$defs/utcTime"
+            }
+          }
+        },
+        "blink": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stageId",
+            "sampleCount",
+            "durationMs",
+            "meanHorizontalUv",
+            "meanVerticalUv",
+            "stdDevHorizontalUv",
+            "stdDevVerticalUv",
+            "rmsDiffNoiseUv",
+            "peakHorizontalUv",
+            "peakVerticalUv",
+            "peakCountV",
+            "peakGapMs",
+            "source",
+            "capturedAt"
+          ],
+          "properties": {
+            "stageId": {
+              "enum": [
+                "baseline",
+                "noise",
+                "look_left",
+                "look_right",
+                "blink",
+                "repeated"
+              ]
+            },
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Samples."
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Length."
+            },
+            "meanHorizontalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "meanVerticalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "stdDevHorizontalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "stdDevVerticalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "rmsDiffNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Noise of sample differences."
+            },
+            "restHorizontalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "restVerticalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "peakHorizontalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakVerticalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Gap of the first two peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Gap of the first two peaks."
+            },
+            "peakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the first peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the first peak."
+            },
+            "secondPeakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the second peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the second peak."
+            },
+            "source": {
+              "enum": [
+                "SIMULATED",
+                "NPG_LITE"
+              ]
+            },
+            "capturedAt": {
+              "$ref": "common.schema.json#/$defs/utcTime"
+            }
+          }
+        },
+        "repeated": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stageId",
+            "sampleCount",
+            "durationMs",
+            "meanHorizontalUv",
+            "meanVerticalUv",
+            "stdDevHorizontalUv",
+            "stdDevVerticalUv",
+            "rmsDiffNoiseUv",
+            "peakHorizontalUv",
+            "peakVerticalUv",
+            "peakCountV",
+            "peakGapMs",
+            "source",
+            "capturedAt"
+          ],
+          "properties": {
+            "stageId": {
+              "enum": [
+                "baseline",
+                "noise",
+                "look_left",
+                "look_right",
+                "blink",
+                "repeated"
+              ]
+            },
+            "sampleCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Samples."
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Length."
+            },
+            "meanHorizontalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "meanVerticalUv": {
+              "type": "number",
+              "description": "Mean."
+            },
+            "stdDevHorizontalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "stdDevVerticalUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Standard deviation."
+            },
+            "rmsDiffNoiseUv": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Noise of sample differences."
+            },
+            "restHorizontalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "restVerticalUv": {
+              "type": "number",
+              "description": "Resting level of this step."
+            },
+            "peakHorizontalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakVerticalUv": {
+              "type": "number",
+              "description": "Signed peak from rest."
+            },
+            "peakCountV": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Vertical peaks."
+            },
+            "peakGapMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Gap of the first two peaks."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Gap of the first two peaks."
+            },
+            "peakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the first peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the first peak."
+            },
+            "secondPeakWidthMs": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Width of the second peak."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the second peak."
+            },
+            "source": {
+              "enum": [
+                "SIMULATED",
+                "NPG_LITE"
+              ]
+            },
+            "capturedAt": {
+              "$ref": "common.schema.json#/$defs/utcTime"
+            }
+          }
+        }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sampleRateHz",
+        "unit",
+        "filters"
+      ],
+      "properties": {
+        "sampleRateHz": {
+          "type": "number",
+          "minimum": 60,
+          "maximum": 5000,
+          "description": "Nominal rate."
+        },
+        "unit": {
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "filters": {
+          "$ref": "common.schema.json#/$defs/filterSettings"
+        },
+        "channels": {
+          "$ref": "common.schema.json#/$defs/channelRouting"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "source": {
+        "const": "NPG_LITE"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "conditions": {
+        "required": [
+          "channels"
+        ]
+      }
+    }
+  }
+}

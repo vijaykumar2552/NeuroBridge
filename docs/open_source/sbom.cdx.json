@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:c6d95af9-bfea-4c08-8893-7a8d53deba48",
+  "serialNumber": "urn:uuid:15889be4-0005-4b44-9d7d-c5d85f7903fe",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-27T14:07:41.484Z",
+    "timestamp": "2026-12-28T13:18:24.220Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -21,7 +21,7 @@
     "component": {
       "bom-ref": "neurobridge@0.0.0",
       "type": "library",
-      "name": "NeuroBridge",
+      "name": "neurobridge-–-eog-based-assistive-communication-system",
       "version": "0.0.0",
       "scope": "required",
       "purl": "pkg:npm/neurobridge@0.0.0",
@@ -35,6 +35,39 @@
     }
   },
   "components": [
+    {
+      "bom-ref": "@dimforge/rapier3d-compat@0.21.0",
+      "type": "library",
+      "name": "@dimforge/rapier3d-compat",
+      "version": "0.21.0",
+      "scope": "optional",
+      "purl": "pkg:npm/%40dimforge/rapier3d-compat@0.21.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@dimforge/rapier3d-compat/-/rapier3d-compat-0.21.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b429751cf1b03a19f968241b82a59b387f8dc7fe5f9ebdc83c09f342e47bcc8842feb6aa8b6cb10ba2e1bd9aa3748d84979850818e510c0c03ac08c08b615d3c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
     {
       "bom-ref": "@esbuild/aix-ppc64@0.28.2",
       "type": "library",
@@ -1960,6 +1993,39 @@
       ]
     },
     {
+      "bom-ref": "@tweenjs/tween.js@23.1.3",
+      "type": "library",
+      "name": "@tweenjs/tween.js",
+      "version": "23.1.3",
+      "scope": "optional",
+      "purl": "pkg:npm/%40tweenjs/tween.js@23.1.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tweenjs/tween.js/-/tween.js-23.1.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bc99afbf017162e1a71766b146d3d8a1c6a0e8295b6f9612ee42cbf923bf4de545cc7a83216acd298b5cb0f3226e30f1f4ef9bbbea6c032f4d29f5a495ab2c50"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@types/node@22.20.8",
       "type": "library",
       "name": "@types/node",
@@ -2043,6 +2109,105 @@
         {
           "alg": "SHA-512",
           "content": "648edb538da66575ca1e7fea34b130d88adb888354ed7e7ebdf81d8b10479023696165e32a07d0fcffaec866f90a338b07d51c9d37a0debca542d5768729b8e1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/stats.js@0.17.4",
+      "type": "library",
+      "name": "@types/stats.js",
+      "version": "0.17.4",
+      "scope": "optional",
+      "purl": "pkg:npm/%40types/stats.js@0.17.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/stats.js/-/stats.js-0.17.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8c806f5964a10af941a8134866dd0a02c856a6f4a3864c2412ee1951c012a00be19ab800508dadd5d5eb8d22f8c5754b0781739cfac8b17de7297165fc3b78bc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/three@0.188.0",
+      "type": "library",
+      "name": "@types/three",
+      "version": "0.188.0",
+      "scope": "optional",
+      "purl": "pkg:npm/%40types/three@0.188.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/three/-/three-0.188.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "dd7e901e0fe2b0dd5ef650952abda7aca193498436d23daa467d583033898b544ad9f22919aac3e97e93e7eb3ea384ebec397a638186e9f2cacd2ef45104c9cf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@types/webxr@0.5.24",
+      "type": "library",
+      "name": "@types/webxr",
+      "version": "0.5.24",
+      "scope": "optional",
+      "purl": "pkg:npm/%40types/webxr@0.5.24",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/webxr/-/webxr-0.5.24.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "87c7e011dfc3a684bd081ae31105d1f9d203adaa290047eee30615358dad10fc24eb4b2d3d686f64c7f8168a3915a92e43b1c56686bc59c79a5857abbcad8ebe"
         }
       ],
       "licenses": [
@@ -2920,6 +3085,67 @@
       ]
     },
     {
+      "bom-ref": "fflate@0.8.4",
+      "type": "library",
+      "name": "fflate",
+      "version": "0.8.4",
+      "scope": "optional",
+      "purl": "pkg:npm/fflate@0.8.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "df5ccb8ce79426ab0fbc56de1f8d87b496d6b03d72ba8aa6c7caa406bdf8ac2ec56d66cdf11f30745c9da172dc4f6cccf8b8ce757671510e9eee572e6f9beea1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "framer-motion@15.0.3",
+      "type": "library",
+      "name": "framer-motion",
+      "version": "15.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/framer-motion@15.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/framer-motion/-/framer-motion-15.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "25365d0ce68653c6d2a014ae65f81de828438d2ebdab78a435b973974042cd8013e78b61975e003b7fe5f2fcc90d99636b33f5fca7fb02f8aab86f3d4e4a4954"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "fsevents@2.3.3",
       "type": "library",
       "name": "fsevents",
@@ -3396,6 +3622,123 @@
       ]
     },
     {
+      "bom-ref": "meshoptimizer@1.1.1",
+      "type": "library",
+      "name": "meshoptimizer",
+      "version": "1.1.1",
+      "scope": "optional",
+      "purl": "pkg:npm/meshoptimizer@1.1.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/meshoptimizer/-/meshoptimizer-1.1.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a1114d58944303f593ad58fb356bea6b91ea135b7d3180e3d956968ab402cc20ab01dd861eba91fec41ecc2c625804cf36529371168f4473c9c084683c1029e6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "motion@15.0.3",
+      "type": "library",
+      "name": "motion",
+      "version": "15.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/motion@15.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/motion/-/motion-15.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4cd10dfc02e9ae530cfee84f499c939dfdefa256ee137f37619d94e7856ce3a28c6a13edea752eeae139fddfd2dc8906824162178128ff1e1b6e08cfffc24181"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "motion-dom@15.0.3",
+      "type": "library",
+      "name": "motion-dom",
+      "version": "15.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/motion-dom@15.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/motion-dom/-/motion-dom-15.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7aa33e1473ff5ece3d6647836dbe854d47aafd71135a25202844a4e5e31184f614d85d2b83da651848cc0f0f6aebee463521e3b65f1578e5497427c7179aac45"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "motion-utils@15.0.0",
+      "type": "library",
+      "name": "motion-utils",
+      "version": "15.0.0",
+      "scope": "required",
+      "purl": "pkg:npm/motion-utils@15.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/motion-utils/-/motion-utils-15.0.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9f550e81247c79cdd7a2e1fdfd01bd2423d8827cf311310062d6dbd42ccc1e09b69f6873fae740637d0fcf279c0ceb1205df0c87b65d3aadd5c32a9089e02716"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "nanoid@3.3.20",
       "type": "library",
       "name": "nanoid",
@@ -3732,6 +4075,34 @@
       ]
     },
     {
+      "bom-ref": "three@0.188.0",
+      "type": "library",
+      "name": "three",
+      "version": "0.188.0",
+      "scope": "required",
+      "purl": "pkg:npm/three@0.188.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/three/-/three-0.188.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "19a8af9aa8006a772177925cc37a95d8163a1f05a3909b180c8b86ecc1c534089516aac9263814b5947ec1f08d3487e859bee9146708e67cb0cdf7b2bc26a662"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "tinyglobby@0.2.17",
       "type": "library",
       "name": "tinyglobby",
@@ -3884,17 +4255,24 @@
         "@tailwindcss/vite@4.3.5",
         "@vitejs/plugin-react@6.4.0",
         "lucide-react@0.546.0",
+        "motion@15.0.3",
         "react@19.3.1",
         "react-dom@19.3.1",
+        "three@0.188.0",
         "vite@8.4.5",
         "@types/node@22.20.8",
         "@types/react@19.3.4",
         "@types/react-dom@19.3.0",
+        "@types/three@0.188.0",
         "esbuild@0.28.2",
         "tailwindcss@4.3.5",
         "tsx@4.23.16",
         "typescript@7.1.2"
       ]
+    },
+    {
+      "ref": "@dimforge/rapier3d-compat@0.21.0",
+      "dependsOn": []
     },
     {
       "ref": "@esbuild/aix-ppc64@0.28.2",
@@ -4234,6 +4612,10 @@
       ]
     },
     {
+      "ref": "@tweenjs/tween.js@23.1.3",
+      "dependsOn": []
+    },
+    {
       "ref": "@types/node@22.20.8",
       "dependsOn": [
         "undici-types@6.21.0"
@@ -4250,6 +4632,25 @@
       "dependsOn": [
         "@types/react@19.3.4"
       ]
+    },
+    {
+      "ref": "@types/stats.js@0.17.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "@types/three@0.188.0",
+      "dependsOn": [
+        "@dimforge/rapier3d-compat@0.21.0",
+        "@tweenjs/tween.js@23.1.3",
+        "@types/stats.js@0.17.4",
+        "@types/webxr@0.5.24",
+        "fflate@0.8.4",
+        "meshoptimizer@1.1.1"
+      ]
+    },
+    {
+      "ref": "@types/webxr@0.5.24",
+      "dependsOn": []
     },
     {
       "ref": "@typescript/typescript-aix-ppc64@7.1.2",
@@ -4395,6 +4796,19 @@
       ]
     },
     {
+      "ref": "fflate@0.8.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "framer-motion@15.0.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "motion-dom@15.0.3",
+        "motion-utils@15.0.0"
+      ]
+    },
+    {
       "ref": "fsevents@2.3.3",
       "dependsOn": []
     },
@@ -4480,6 +4894,28 @@
       ]
     },
     {
+      "ref": "meshoptimizer@1.1.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "motion@15.0.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "framer-motion@15.0.3"
+      ]
+    },
+    {
+      "ref": "motion-dom@15.0.3",
+      "dependsOn": [
+        "motion-utils@15.0.0"
+      ]
+    },
+    {
+      "ref": "motion-utils@15.0.0",
+      "dependsOn": []
+    },
+    {
       "ref": "nanoid@3.3.20",
       "dependsOn": []
     },
@@ -4551,6 +4987,10 @@
     },
     {
       "ref": "tapable@2.3.6",
+      "dependsOn": []
+    },
+    {
+      "ref": "three@0.188.0",
       "dependsOn": []
     },
     {

@@ -27,6 +27,8 @@ const TYPE_ICON: Record<SessionRecord['type'], LucideIcon> = {
   recording: Activity,
   calibration: SlidersHorizontal,
 };
+/** Help is the only type with a colour of its own, because it is looked for most urgently. */
+const TYPE_TONE: Record<SessionRecord['type'], string> = { read: '', write: '', help: 'nb-tone-bad', recording: 'nb-tone-violet', calibration: 'nb-tone-violet' };
 const PAGE = 50;
 
 const dayOf = (iso: string): string => {
@@ -74,6 +76,12 @@ export function SessionHistoryView({
     return groups;
   }, [limit, shown]);
 
+  const counts = useMemo(() => {
+    const n: Partial<Record<SessionRecord['type'], number>> = {};
+    for (const s of sessions) n[s.type] = (n[s.type] ?? 0) + 1;
+    return n;
+  }, [sessions]);
+
   const copy = async () => {
     const lines = shown.map((s) => `${new Date(s.timestamp).toLocaleString()} | ${TYPE_TEXT[s.type]} | ${s.title}: ${s.summary} | ${SOURCE_TEXT[s.dataSource]}`);
     try {
@@ -110,6 +118,24 @@ export function SessionHistoryView({
           </>
         }
       />
+      {sessions.length > 0 && (
+        <dl aria-label="Entries of each type" className="nb-readout">
+          {(Object.keys(TYPE_TEXT) as Array<SessionRecord['type']>).map((type) => {
+            const Icon = TYPE_ICON[type];
+            return (
+              <div key={type} className="flex items-center gap-3">
+                <span className={`nb-icon ${counts[type] ? TYPE_TONE[type] : 'nb-tone-idle'}`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <dt className="nb-muted text-xs font-medium">{TYPE_TEXT[type]}</dt>
+                  <dd className="font-mono text-lg leading-tight font-medium tabular-nums">{counts[type] ?? 0}</dd>
+                </div>
+              </div>
+            );
+          })}
+        </dl>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
           label="Type"
@@ -146,10 +172,10 @@ export function SessionHistoryView({
                   const Icon = TYPE_ICON[s.type];
                   return (
                     <li key={s.id} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-[var(--nb-control)] sm:gap-4">
-                      <time dateTime={s.timestamp} title={new Date(s.timestamp).toLocaleString()} className="nb-muted w-12 shrink-0 pt-1 font-mono text-xs tabular-nums sm:w-16">
+                      <time dateTime={s.timestamp} title={new Date(s.timestamp).toLocaleString()} className="nb-muted w-12 shrink-0 pt-2 font-mono text-xs tabular-nums sm:w-16">
                         {new Date(s.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </time>
-                      <span className="shrink-0 rounded-md p-1.5" style={{ background: 'var(--nb-accent-soft)', color: 'var(--nb-accent-ink)' }}>
+                      <span className={`nb-icon ${TYPE_TONE[s.type]}`}>
                         <Icon className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -162,7 +188,7 @@ export function SessionHistoryView({
                             Details
                             <span className="sr-only"> of {s.title}</span>
                           </summary>
-                          <dl className="nb-rise mt-2 grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[0.8125rem]">
+                          <dl className="nb-rise nb-well mt-2 grid max-w-xl p-3 grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[0.8125rem]">
                             <dt className="nb-muted">Type</dt>
                             <dd>{TYPE_TEXT[s.type]}</dd>
                             <dt className="nb-muted">Input</dt>
